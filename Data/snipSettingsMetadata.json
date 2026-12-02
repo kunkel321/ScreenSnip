@@ -1651,5 +1651,45 @@
     "min": 0,
     "max": 2250,
     "restart": "..\\ScreenSnip.exe"
+  },
+  "Taskbar.TaskbarThumbFill": {
+    "label": "TaskbarThumbFill",
+    "help": "Help for TaskbarThumbFill goes here",
+    "type": "boolean",
+    "options": [
+      "0=Disabled",
+      "1=Enabled"
+    ]
+  },
+  "SettingsTools.ColorThemeFile": {
+    "label": "ColorThemeFile",
+    "help": "Path to a colorThemeSettings.ini made by the Color Theme Integrator. The Settings Dashboard and the Settings Manager take their window colors from it.\n\nThe file usually lives in another project's Data folder (AutoCorrect2's, for instance), so give a full path or one relative to the ScreenSnip folder. %VARIABLES% such as %USERPROFILE% are expanded.\n\nBlank = use Data\\colorThemeSettings.ini if there is one, else the plain light theme.\n\nScreenSnip itself does not read this, so no restart is needed. The dashboard applies it the next time its window opens.",
+    "type": "file",
+    "filter": "INI files (*.ini)|*.ini",
+    "default": ""
+  },
+  "SettingsTools.DashLayout": {
+    "label": "DashLayout",
+    "help": "How the Settings Dashboard opens: paged = one section at a time, list = every section in one long scrolling list.\n\nThe Layout choice on the left of the dashboard saves this as soon as you change it. The /paged or /list command-line parameter overrides it for one run.\n\nScreenSnip itself does not read this.",
+    "type": "list",
+    "validation": "paged|list",
+    "default": "paged"
+  },
+  "SettingsTools.DashColors": {
+    "label": "DashColors",
+    "help": "The Settings Dashboard's colors: mine = the color theme file named by ColorThemeFile, light or dark = plain built-in colors.\n\nThe Dashboard colors list on the left of the dashboard saves this as soon as you change it. The /mine, /light or /dark command-line parameter overrides it for one run.\n\nScreenSnip itself does not read this.",
+    "type": "list",
+    "validation": "mine|light|dark",
+    "default": "mine"
+  },
+  "SettingsTools.DashShowIniNames": {
+    "label": "DashShowIniNames",
+    "help": "Show each setting's [Section] Key name under its description in the Settings Dashboard, for people learning the ini file.\n\nThe checkbox on the left of the dashboard saves this as soon as you change it. The /ini or /noini command-line parameter overrides it for one run.\n\nScreenSnip itself does not read this.",
+    "type": "boolean",
+    "options": [
+      "0=Disabled",
+      "1=Enabled"
+    ],
+    "default": "1"
   }
 }

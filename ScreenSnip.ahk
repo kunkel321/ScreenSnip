@@ -13,7 +13,7 @@ SetWinDelay(0)
 ; https://www.autohotkey.com/boards/viewtopic.php?f=83&t=115622
 ;
 ; Adapted by kunkel321 / Claude
-; Version date: 11-23-2026
+; Version date: 12-2-2026
 ; Drag to capture a screen region; the snip floats as a borderless
 ; always-on-top window.  Multiple snips can be open at once.
 ; Each snip also keeps a frozen "master" snapshot of a slightly larger
@@ -400,22 +400,27 @@ HelpText := StrReplace(HelpText, '{FreezeTrig}'
 
 ; Same placeholder trick for the settings block: it only earns a place on the
 ; cheat sheet when the menu items it describes actually exist, so it's filled
-; from the same SettingsManagerPath() test the two menus use.  The token sits
-; alone at the start of its line, so an absent SettingsManager substitutes to
-; nothing at all and leaves no gap behind.
+; from the same SettingsDashboardPath() / SettingsManagerPath() tests the menus
+; use.  The token sits alone at the start of its line, so with neither tool
+; present it substitutes to nothing at all and leaves no gap behind.
+SettingsHelpLines := ''
+if SettingsDashboardPath() != ''
+    SettingsHelpLines .= "Tray > Settings Dashboard... Settings grouped by task, in plain words`n"
+                       .  "Menu > Settings Dashboard... The same, from a snip's right-click menu`n"
+if SettingsManagerPath() != ''
+    SettingsHelpLines .= "Tray > Settings...           Edit every setting, with help for each`n"
+                       .  "Menu > Settings...           The same, from a snip's right-click menu`n"
 SettingsHelpBlock := "
 (
 
 SETTINGS
-Tray > Settings...           Edit every setting, with help for each
-Menu > Settings...           The same, from a snip's right-click menu
-Settings live in Data\snipSettings.ini and are read once, at
-launch, so a change needs a restart — which SettingsManager
-offers after you save.
+{SettingsLines}Settings live in Data\snipSettings.ini and are read once, at
+launch, so a change needs a restart — which both settings tools
+offer after you save.
 
 )"
 HelpText := StrReplace(HelpText, '{SettingsHelp}'
-    , SettingsManagerPath() = '' ? '' : SettingsHelpBlock)
+    , SettingsHelpLines = '' ? '' : StrReplace(SettingsHelpBlock, '{SettingsLines}', SettingsHelpLines))
 
 ; ── DPI awareness (helps on scaled displays) ───────────────────────────────────
 Try DllCall("SetThreadDpiAwarenessContext", "ptr", -3, "ptr")
@@ -673,8 +678,58 @@ LaunchSettingsManager(*) {
         MsgBox('Could not start SettingsManager.`n`n' e.Message, 'ScreenSnip', 4096)
 }
 
+; ── Settings Dashboard (optional) ─────────────────────────────────────────────
+; Resources\SettingsDashboard.exe is the friendlier companion to SettingsManager:
+; the same snipSettings.ini, grouped by task with every description visible.
+; Same opt-out contract and same two launch shapes as SettingsManagerPath()
+; above: delete it and its menu items are simply never added.
+SettingsDashboardPath() {
+    static target := '', resolved := false
+    if resolved
+        return target
+    resolved := true
+
+    exe := A_ScriptDir '\Resources\SettingsDashboard.exe'
+    ahk := A_ScriptDir '\Resources\SettingsDashboard.ahk'
+
+    if FileExist(exe)
+        target := '"' exe '"'
+    else if (FileExist(ahk) && !A_IsCompiled && FileExist(A_AhkPath))
+        target := '"' A_AhkPath '" "' ahk '"'
+
+    return target
+}
+
+; Open the Settings Dashboard, or raise the copy that's already open (it is
+; #SingleInstance Force too, so a second launch would drop its unsaved edits).
+; Started in Resources\ like SettingsManager, though it needs no particular
+; working directory: it finds Data\ and ScreenSnip.exe from its own location.
+LaunchSettingsDashboard(*) {
+    target := SettingsDashboardPath()
+    if (target = '') {
+        MsgBox('The Settings Dashboard was not found in the Resources folder.', 'ScreenSnip', 4096)
+        return
+    }
+    if (sdHwnd := WinExist('ScreenSnip Settings Dashboard ahk_class AutoHotkeyGUI')) {
+        WinActivate('ahk_id ' sdHwnd)
+        return
+    }
+    try
+        Run(target, A_ScriptDir '\Resources')
+    catch as e
+        MsgBox('Could not start the Settings Dashboard.`n`n' e.Message, 'ScreenSnip', 4096)
+}
+
 ; ── Tray icon & menu ──────────────────────────────────────────────────────────
-TraySetIcon(A_WinDir '\system32\shell32.dll', 260)   ; scissors
+; Steve's own icon, from Resources\.  Anchored to A_ScriptDir: a bare relative path
+; follows the working directory, which a startup shortcut or Task Scheduler can set
+; elsewhere, and TraySetIcon throws on a missing file.  Windows' scissors icon
+; (shell32.dll #260) stands in if the .ico is ever missing.
+SnipIconFile := A_ScriptDir '\Resources\ScreenSnipIcon.ico'
+SnipIconNum  := 1
+if !FileExist(SnipIconFile)
+    SnipIconFile := A_WinDir '\system32\shell32.dll', SnipIconNum := 260
+TraySetIcon(SnipIconFile, SnipIconNum)
 
 appName := StrReplace(A_ScriptName, '.ahk')
 ; Show elevation state in the (disabled) title item so it's obvious at a glance
@@ -684,6 +739,7 @@ trayTitle := appName (A_IsAdmin ? '  (admin)' : '')
 trayMenu := A_TrayMenu
 trayMenu.Delete()
 trayMenu.Add(trayTitle, (*) => False)
+try trayMenu.SetIcon(trayTitle, SnipIconFile, SnipIconNum)   ; the same icon beside the name
 trayMenu.Disable(trayTitle)
 trayMenu.Add()
 trayMenu.AddStandard()
@@ -709,9 +765,12 @@ if IsSet(Imgur) {
 ; Settings — same opt-out contract as the Imgur item above: no SettingsManager
 ; in Resources\ means no item.  Given its own separator because it acts on the
 ; whole app rather than on a snip.
-if SettingsManagerPath() {
+if SettingsDashboardPath() || SettingsManagerPath() {
     trayMenu.Add()
-    trayMenu.Add('Settings…', LaunchSettingsManager)
+    if SettingsDashboardPath()
+        trayMenu.Add('Settings Dashboard…', LaunchSettingsDashboard)
+    if SettingsManagerPath()
+        trayMenu.Add('Settings…', LaunchSettingsManager)
 }
 trayMenu.Add()
 trayMenu.Add('ScreenSnip Help', (*) => ShowHelp())
@@ -725,7 +784,7 @@ TrayStartup(*) {
         MsgBox(appName ' will NO LONGER auto-start with Windows.', appName, 4096)
     } else {
         FileCreateShortcut(A_ScriptFullPath, lnk, A_WorkingDir, '', '',
-            A_WinDir '\system32\shell32.dll', '', '260')
+            SnipIconFile, '', SnipIconNum)      ; the tray icon, so the shortcut matches
         MsgBox(appName ' will now auto-start with Windows.', appName, 4096)
     }
     Reload()
@@ -913,8 +972,10 @@ SnipMenu.Add('Close This Snip`tEsc', SnipMenu_Handler)
 SnipMenu.Add('Close All Snips',      SnipMenu_Handler)
 SnipMenu.Add('')
 ; Grouped with Help rather than with the snip actions above, because neither
-; item does anything to the snip you right-clicked.  Present only when
-; SettingsManager is (see SettingsManagerPath).
+; item does anything to the snip you right-clicked.  Each is present only when
+; its tool is (see SettingsDashboardPath and SettingsManagerPath).
+if SettingsDashboardPath()
+    SnipMenu.Add('Settings Dashboard…', SnipMenu_Handler)
 if SettingsManagerPath()
     SnipMenu.Add('Settings…', SnipMenu_Handler)
 SnipMenu.Add('Help`tF1',        SnipMenu_Handler)
@@ -2941,6 +3002,7 @@ SnipMenu_Handler(ItemName, ItemPos, *) {
         case 'Reset Straighten':        ResetStraighten(TargetHwnd)
         case 'Border':                  ToggleSnipBorder(TargetHwnd)
         case 'Shadow':                  ToggleSnipShadow(TargetHwnd)
+        case 'Settings Dashboard…':     LaunchSettingsDashboard()
         case 'Settings…':               LaunchSettingsManager()
         case 'Help':                    ShowHelp()
         case 'Close This Snip':         CloseSnip(TargetHwnd)
