@@ -48,7 +48,7 @@
 ; Column budget inside the panel:  controls CX..RX-44,  (i) at RX-42,  reset arrow at RX-20.
 ; ============================================================================
 
-global VERSION := "1.3  (12-02-2026)"    ; bump with every change, so a screenshot shows which build it is
+global VERSION := "1.4  (12-14-2026)"    ; bump with every change, so a screenshot shows which build it is
 global TEST := false, MODE := "paged", SHOWINI := true
 global ARGLAYOUT := "", ARGCOLORS := "", ARGINI := ""     ; command-line overrides, "" = use the ini
 
@@ -384,6 +384,29 @@ DefineSettings() {
     Add("file", "StickyNote.ProcessName", "Sticky Notes program", "Its file name; only used to warn you when it isn't running.  Blank = no check.", "StickyNotes.exe", {nameonly: 1, dep: "StickyNote.Enabled"})
     Add("toggle", "StickyNote.ShowTip", "Confirm with a tooltip after sending", "", 1, {dep: "StickyNote.Enabled"})
     Add("number", "StickyNote.TipMs", "Show it for", "The 'not running' warning stays twice as long.", 1500, {min: 0, max: 5000, unit: "ms", ms: 1, dep: "StickyNote.ShowTip"})
+
+    ; ---------------------------------------------------------------- Tray menu
+    DefSec("tray", "Tray menu", "Which items the right-click menu on ScreenSnip's tray icon shows.  The name at the top and Exit at the bottom are always there.  An item whose add-on isn't installed stays hidden either way.")
+    DefGrp("Snips")
+    Add("toggle", "TrayMenu.ShowFreezeCapture", "Freeze Capture", "The same as the Freeze Capture key: handy when another program has taken that key.", 1, {ess: 1})
+    Add("toggle", "TrayMenu.ShowHideAllSnips", "Hide All Snips", "Hides every snip without closing it; choose it again to bring them back.  Same as Shift+PrintScreen.", 1)
+    Add("toggle", "TrayMenu.ShowCloseAllSnips", "Close All Snips", "Snips aren't saved anywhere, so this can't be undone.", 1)
+    DefGrp("Files")
+    Add("toggle", "TrayMenu.ShowImgurUploader", "Imgur Uploader...", "Upload an image file that is already on disc." ModNote("SnipImgur.ahk"), 1)
+    Add("toggle", "TrayMenu.ShowSaveFolder", "Open Save Folder", "The folder Save Image As starts in (Adjusting and saving page).", 0)
+    DefGrp("Settings", "A snip's right-click menu has both settings items too, so hiding them here doesn't lock you out.")
+    Add("toggle", "TrayMenu.ShowSettingsDashboard", "Settings Dashboard...", "This window.", 1)
+    Add("toggle", "TrayMenu.ShowSettingsManager", "Settings...", "The Settings Manager: every ini key, with full help.", 1)
+    Add("toggle", "TrayMenu.ShowStartWithWindows", "Start with Windows", "Hiding the item doesn't remove a startup shortcut that is already there.", 1)
+    DefGrp("Help")
+    Add("toggle", "TrayMenu.ShowHelp", "ScreenSnip Help", "The hotkey cheat sheet.  F1 on a snip shows it too.", 1)
+    Add("toggle", "TrayMenu.ShowManual", "User Manual", "Opens Documentation\ScreenSnip-Manual.md.", 1)
+    Add("toggle", "TrayMenu.ShowOnlineManual", "Online User Manual", "The same manual on GitHub, in your browser: with pictures, and always the latest version.", 1)
+    DefGrp("The program itself")
+    Add("toggle", "TrayMenu.ShowScriptFolder", "Open ScreenSnip Folder", "", 0)
+    Add("toggle", "TrayMenu.ShowEditScript", "Edit Script", "Opens ScreenSnip.ahk in your editor.  For people changing the code.", 0)
+    Add("toggle", "TrayMenu.ShowSuspend", "Suspend Hotkeys", "Turns ScreenSnip's hotkeys off and on, for when they clash with another program.", 0)
+    Add("toggle", "TrayMenu.ShowRestart", "Restart ScreenSnip", "Re-reads the settings.  Closes any open snips.", 1)
 
     ; ---------------------------------------------------------------- the settings tools themselves
     DefSec("settools", "Settings windows", "This dashboard and the Settings Manager.  ScreenSnip itself doesn't read these, so saving them needs no restart.")

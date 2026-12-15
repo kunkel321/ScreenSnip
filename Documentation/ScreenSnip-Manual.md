@@ -1,11 +1,12 @@
 # ScreenSnip — User Manual
 
+![The homemade icon image of scissors snipping a rectangle](Images/ScreenSnipIcon.png)
+
 - **Project:** ScreenSnip.ahk, an AutoHotkey v2 screen capture tool
 - **Repository:** https://github.com/kunkel321/ScreenSnip
 - **Forum thread:** https://www.autohotkey.com/boards/viewtopic.php?f=83&t=140802
+- **Online manual:** https://kunkel321.github.io/ScreenSnip/Documentation/ScreenSnip-Manual.html — this same manual, always the latest version. The tray menu's **Online User Manual** opens it.
 - **Grew out of:** *Snipper* by FanaticGuru — https://www.autohotkey.com/boards/viewtopic.php?f=83&t=115622 — which supplied the original framework and the GDI+ class ScreenSnip still ships unchanged. See [Credits](#21-credits) for the fuller lineage behind both.
-
-ScreenSnip is its own project. It borrows a couple of tools from kunkel321's other work — SettingsManager most obviously — but it is not part of AutoCorrect2, doesn't depend on it, and doesn't need it installed.
 
 ---
 
@@ -90,14 +91,21 @@ ScreenSnip\
 │   ├─ SnipMarkup.ahk           annotation / markup layer
 │   ├─ SnipPuzzle.ahk           slide and swap tile puzzles
 │   ├─ SnipJigsaw.ahk           jigsaw puzzle
+│   ├─ SnipStickyNote.ahk       Send to Sticky Note
 │   ├─ ToolTipOptions.ahk       just me's tooltip styling library
-│   ├─ SettingsManager.ahk      the settings editor
-│   └─ SettingsManager.exe      renamed copy of AutoHotkey64.exe
+│   ├─ SettingsDashboard.ahk    the settings window, grouped by task
+│   ├─ SettingsDashboard.exe    renamed copy of AutoHotkey64.exe
+│   ├─ DpiKeepSize.ahk          used by the Dashboard on mixed-scaling monitors
+│   ├─ SettingsManager.ahk      the every-key settings editor
+│   ├─ SettingsManager.exe      renamed copy of AutoHotkey64.exe
+│   └─ ScreenSnipIcon.ico       the tray icon
 │
 ├─ Data\                        settings and everything written at runtime
 │   ├─ snipSettings.ini         every setting — see section 3
 │   ├─ snipSettingsMetadata.json  labels, help text, types and ranges
 │   ├─ ApiKeys.ini              Imgur Client ID + OpenAI API key — KEEP PRIVATE
+│   ├─ SnipAiPrompts.ini        Ask AI presets and recent questions
+│   ├─ Backups\                 copies of the ini, made by the Dashboard before it saves
 │   ├─ ScreenSnip_error.log     written only if something throws
 │   └─ (OCR / AI debug dumps)   only when a Debug setting is on
 │
@@ -109,7 +117,7 @@ ScreenSnip\
 └─ SavedImages\                 a handy target for Save Image As…
 ```
 
-`Resources\` is inert: ScreenSnip reads from it and never writes to it. Everything that ScreenSnip or SettingsManager writes goes in `Data\` instead — your settings, your API keys, the error log, and any debug dumps.
+`Resources\` is inert: ScreenSnip reads from it and never writes to it. Everything that ScreenSnip or the two settings tools write goes in `Data\` instead — your settings, your API keys, the error log, and any debug dumps.
 
 There is one deliberate exception, and it's worth knowing about: the markup module's **Line Styles** editor and its **Save as default** button write back into `Data\snipSettings.ini`. That's still the Data folder, not Resources — but it means the INI is not purely something you edit from outside. See [section 11](#11-line-styles-arrowheads-and-dashes).
 
@@ -135,6 +143,7 @@ Every add-on is optional and every one is included the same way, from the bottom
 #Include *i Resources\SnipPuzzle.ahk
 #Include *i Resources\SnipJigsaw.ahk
 #Include *i Resources\SnipMarkup.ahk
+#Include *i Resources\SnipStickyNote.ahk
 #Include *i Resources\ToolTipOptions.ahk
 ```
 
@@ -149,9 +158,10 @@ The `*i` flag means "include only if the file exists." Delete any module — or 
 | `SnipMarkup.ahk` | `MarkupCfg` | The Markup submenu, the tool pallet, and every annotation type | Nothing. No setup at all |
 | `SnipPuzzle.ahk` | `PuzzleCfg` | Games → Slide Puzzle · Swap Puzzle | Nothing. No setup at all |
 | `SnipJigsaw.ahk` | `JigCfg` | Games → Jigsaw Puzzle | Nothing. No setup at all |
+| `SnipStickyNote.ahk` | `StickyCfg` | Send to Sticky Note, on a snip's menu | kunkel321's Sticky Notes, running. See [section 12](#send-to-sticky-note) |
 | `ToolTipOptions.ahk` | `ToolTipOptions` | Readable tooltips — font, colors, padding | Nothing. No setup at all |
 
-`SettingsManager` is optional on the same terms but isn't `#Include`d — it's a separate program that ScreenSnip launches. Absent from `Resources\`, the two **Settings…** menu items are simply never added. See [section 3](#3-settings).
+The two settings tools, the Settings Dashboard and SettingsManager, are optional on the same terms but aren't `#Include`d — they're separate programs that ScreenSnip launches. Take one out of `Resources\` and its menu items are simply never added. See [section 3](#3-settings).
 
 Three of those combine rather than stack. If **neither** `SnipOCR.ahk` nor `SnipAI.ahk` is present, the OCR submenu is omitted entirely rather than left on the menu empty. Likewise the **Games** submenu appears if *either* puzzle module is present and disappears when both are gone — `SnipPuzzle.ahk` and `SnipJigsaw.ahk` are independent of each other and share no code, so either can be deleted without touching the other.
 
@@ -183,12 +193,60 @@ Every configurable value in ScreenSnip and its add-on modules lives in one file:
 Data\snipSettings.ini
 ```
 
-It's a plain INI, so any text editor will do. But the intended way in is **SettingsManager**, reachable from either menu:
+It's a plain INI, so any text editor will do. But there are two editors made for it, and both are on the tray menu and on a snip's right-click menu:
 
-- **Tray menu → Settings…**
-- **Right-click a snip → Settings…**
+- **Settings Dashboard…** — the settings grouped by task, described in plain words, with real controls. The easier of the two; see [The Settings Dashboard](#the-settings-dashboard) below.
+- **Settings…** — SettingsManager: every key, listed by INI section, with the full help text for each.
 
-Both items are present only when `Resources\SettingsManager.exe` (or `SettingsManager.ahk`) exists. Delete it and they vanish rather than sitting there dead.
+Both edit the same file, so use whichever you like; a button in the Dashboard opens SettingsManager. Each menu item is there only when its program is in `Resources\`. Delete one and its items vanish rather than sitting there dead.
+
+![The Settings Dashboard on its Snip appearance page, with the page list on the left](Images/SettingsDashboard.png)
+
+### The Settings Dashboard
+
+The Settings Dashboard is a friendlier way to change ScreenSnip's settings. It lives at `Resources\SettingsDashboard.exe`. It doesn't replace SettingsManager: think of SettingsManager as the "back end", every key exactly as stored, and the Dashboard as the "front end".
+
+The main differences from SettingsManager:
+
+- **Settings are grouped by task, not by INI section.** The snip border, bevel, drop shadow and taskbar picture are all on one "Snip appearance" page, even though in the INI they are in three different sections.
+- **Everything is described in plain words, and the descriptions are always visible.** You don't have to click a setting to find out what it does.
+- **The controls are real ones**: checkboxes, sliders (decimal ones included), drop-down lists, colour boxes with a picker, and a multi-line box for the Freeze Capture hint, so you type real line breaks instead of `` `n ``.
+- **Some pages show a preview.** The Freeze Capture hint and the tooltip style are drawn as you change them.
+
+The pages, in the list on the left:
+
+| Page | What's on it |
+|---|---|
+| Essentials | The handful of settings most people change. Each also appears on its own page |
+| Capturing | The selection tint, Freeze Capture, picking whole windows, the hint on the frozen screen, the size labels |
+| Snip appearance | Border and bevel, drop shadow, the taskbar picture, the see-through colour for rotated snips |
+| Adjusting and saving | The capture margin, the pan and resize gestures, Straighten, Save Image As |
+| Markup | Starting style, line styles for the four line tools in one table, corners and paths, number badges, blur and eraser, the Pallet |
+| Text recognition (OCR) | The PaddleOCR engine and language, and how tables are built |
+| Ask AI | The model, table clean-up, question history, timeouts |
+| Imgur | The upload confirmation, the link format, timeouts |
+| Puzzles and games | The Slide, Swap and Jigsaw puzzles |
+| Tooltips and Sticky Notes | How the status tooltips look, and Send to Sticky Note |
+| Tray menu | Which items the tray icon's menu shows — see [section 17](#tray-menu) |
+| Settings windows | The Dashboard's own options, and the colour theme file both settings tools use |
+| More settings | The catch-all — see below. Only there when it has something in it |
+| Changed from default | Only the settings you've changed: a quick way to see how your setup differs from a fresh install |
+
+If an add-on module isn't in `Resources\`, its page or group says so, so you know why those settings do nothing.
+
+The search box above the list searches every setting on every page, by its plain name, its description or its INI name, so you can just type "shadow" or "timeout".
+
+On the right of each row are two small buttons. **(i)** shows SettingsManager's full help for that key, with its current value and default. The **reset arrow** puts that one setting back to its default. Settings that only matter when another is on — "Outline color" only matters if window highlighting is on — are greyed out while their parent is off.
+
+Under the page list are the Dashboard's own options: **Layout** (one page at a time, or one long scrolling list), **Dashboard colors** (your colour theme, or plain light or dark) and **Show ini names on each row**, which adds each row's `[Section] Key` for anyone learning the INI. These are saved the moment you change them, in the `[SettingsTools]` section. "Your colour theme" is the `colorThemeSettings.ini` named by `ColorThemeFile` on the **Settings windows** page — it can live in another project's folder — or, with that blank, `Data\colorThemeSettings.ini` if there is one. SettingsManager uses the same file.
+
+Nothing is saved until you click **Apply** or **OK**; **Cancel** drops what wasn't applied and closes the window. Only the keys you changed are written, one at a time, so the comments, the key order and everything else in the INI stay as they are. Before the first save of a session a copy of the INI goes into `Data\Backups\`. If the INI was changed by something else while the Dashboard was open — the Pallet's **Save as default**, say — it warns you before writing. And since ScreenSnip reads its settings only at startup, the Dashboard offers to restart it, telling you how many open snips that will close.
+
+**Keeping up with new keys.** Any key in `snipSettings.ini` that hasn't been given a place on one of the pages turns up on **More settings** by itself, typed and described from `Data\snipSettingsMetadata.json`, so a new key never goes missing. The defaults behind the reset arrows and "Changed from default" come from that file too.
+
+Your own arrowheads and dash patterns (`[MarkupCaps]` and `[MarkupDashes]`) are made with the Pallet's **Line Styles…** editor, so they aren't listed as settings — but their names do appear in the Dashboard's line-style lists.
+
+Two extras for the curious. Command-line switches override the left-hand options for one run: `/paged` or `/list`, `/mine`, `/light` or `/dark`, and `/ini` or `/noini`. And holding `Ctrl` while starting the Dashboard runs a self-test instead of opening it: it builds every page unseen, checks the layout of every row, and writes a report to `Data\SettingsDashboard_test.txt`.
 
 ### Why an editor rather than a config block
 
@@ -198,7 +256,7 @@ That is the entire point of the move: the guidance is now **in front of the pers
 
 ### Three things to know about how it loads
 
-**Settings are read once, at launch.** Nothing re-reads the file, so a change takes effect on the next start. SettingsManager offers a restart after you save; take it. Note that restarting closes any snips you have open, so finish with them first.
+**Settings are read once, at launch.** Nothing re-reads the file, so a change takes effect on the next start. Both settings tools offer a restart after you save; take it. Note that restarting closes any snips you have open, so finish with them first.
 
 The two exceptions are both in the markup module, and both are deliberate: the `[MarkupCaps]` and `[MarkupDashes]` sections are re-read on demand so the Line Styles editor can work without a restart, and the pallet's **Save as default** button updates the running defaults as well as the file. Everything else needs the restart.
 
@@ -238,7 +296,7 @@ The Freeze Capture hint pill is **not** a tooltip, incidentally. It's a window o
 
 ## 4. Quick start
 
-1. Launch ScreenSnip. A scissors icon appears in the system tray.
+1. Launch ScreenSnip. Its icon appears in the system tray.
 2. Hold **Ctrl** and **right-click-drag** a rectangle around something on screen.
 3. Release. The captured region is now a floating window.
 4. **Left-drag** it wherever you want it.
@@ -271,6 +329,8 @@ Add `Shift` to also drop the image on the clipboard as you capture.
 `Shift+PrintScreen` toggles all open snips at once. This is more useful than it sounds — it's how you take a screenshot *of* your desktop without a dozen snips cluttering it, and how you check what's underneath a snip without moving it.
 
 The snips aren't closed, just hidden. Press it again and they all come back where they were.
+
+The tray menu's **Hide All Snips** does the same thing, and its check mark shows whenever the snips are hidden — whichever way you hid them.
 
 ---
 
@@ -326,7 +386,7 @@ Delete `SnipWinDetect.ahk` and all of this goes away cleanly: no highlighting, n
 | Hold `Shift` when you release | ...and copy to clipboard |
 | `Esc` | Cancel, unfreeze, capture nothing |
 
-The tray menu also has a **Freeze Capture** item. It's a discoverable way in for anyone who never reads the config block, and a fallback when another script has won the race for the trigger key.
+The tray menu also has a **Freeze Capture** item. It's a discoverable way in for anyone who never opens the settings, and a fallback when another script has won the race for the trigger key.
 
 ### Choosing a trigger key
 
@@ -340,7 +400,7 @@ Candidate keys, with the tradeoffs:
 - **`CapsLock`** — fine *if* no other AHK script already claims CapsLock. Each script installs its own keyboard hook, and if a hook earlier in the chain consumes the key, ScreenSnip never sees it.
 - **`PrintScreen`** — the conventional choice, but SnagIt and Windows 11's Snipping Tool both grab it. Only viable if nothing else on your machine wants it.
 
-Set `FreezeCaptureKey := ''` to disable the built-in trigger entirely.
+Leave `FreezeCaptureKey` blank to disable the built-in trigger entirely. The tray item and the cross-script trigger below still work.
 
 ### The cross-script trigger
 
@@ -432,6 +492,20 @@ Toggle it per-snip from the right-click menu.
 ![A snip at reduced opacity, with the window beneath it showing through](Images/SemiTransparentSnip.png)
 
 Remember the shadow disappears below full opacity. That's intentional, not a bug. Resizing a semi-transparent snip also flickers where an opaque one doesn't, for related reasons — the smooth-resize path drops the layered-window style, and a transparent snip has to keep it.
+
+### On the taskbar
+
+Each snip has a taskbar button of its own, titled just **Snip** so the buttons stay narrow if your taskbar is set to never combine them. The button's icon — and the snip's Alt+Tab entry — is a tiny picture of that snip, so with several open you can pick the right one at a glance. The picture is exactly what Save Image As would save: rotation, flips, straighten and markup included, no selection handles.
+
+It keeps itself current without costing anything while you work. Changes only mark the picture out of date, and it's rebuilt once, about a quarter of a second after you stop — so a pan drag that redraws the snip a hundred times builds one picture, not a hundred. It's also refreshed the moment a snip loses focus, which means it's always current by the time you minimise it.
+
+`TaskbarThumbIcon=0` puts ScreenSnip's own icon back. `TaskbarThumbFill` chooses how a snip that isn't square fits the square icon: the whole snip, shrunk to fit with bars at the sides (the default), or its centre, cropped to fill.
+
+![Three snips on the taskbar, each button showing a tiny picture of its snip](Images/TaskbarThumbnails.png)
+
+### Monitors with different scaling
+
+If your monitors use different display scaling — a laptop at 125% beside a monitor at 100%, say — a snip dragged from one to the other stays exactly the size it was, pixel for pixel. Windows' own window-drag would quietly rescale it on release, so ScreenSnip moves snips with its own drag instead, the same way `Ctrl+Arrow` nudges them. The shadow and bevel follow correctly on either monitor, and the snip's menus and Save Image As dialog appear where they should, in front of the snip.
 
 ---
 
@@ -600,9 +674,9 @@ Set `PalletAutoShow` to `0` if you know the letters and would rather not have a 
 | Width | Stroke width. Loaded with the frame's own wider ladder when the frame is selected, and with the eraser's brush sizes when the Eraser is the current tool |
 | Font | Point size for Text and the numeral inside a Number badge |
 | Head / Disc | Arrowhead length as a multiple of stroke width — or, on a Number badge, the disc diameter in pixels (`auto` sizes it from the digits) |
-| Corner | Corner radius for Rectangle, Highlighter and Callout, and the elbow radius on a Path Arrow. `auto` keeps the look each type had before the setting existed |
+| Corner | Corner radius for Rectangle, Highlighter and Callout, the elbow radius on a Path Arrow, and how blunt a Number badge's tail is. `auto` keeps the look each type had before the setting existed |
 | Dash | Named dash pattern |
-| Ends | Start cap, a swap button, end cap |
+| Ends / Tail | Start cap, a swap button, end cap — or, on a Number badge, the tail's direction and length. See [Number badges](#number-badges) |
 | Preview strip | A live sample drawn by the *same* routine the snip uses, so it can't lie to you. For the Eraser it shows the background colour at the brush width |
 | Undo / Redo / Delete | The obvious three |
 | Save as default | Writes the current style back to the INI as the new defaults |
@@ -618,7 +692,7 @@ This is the thing to internalise, because it's what keeps the feature free of a 
 
 The line-style properties are remembered **per tool**, not globally. Picking a chevron end while the Line tool is in hand doesn't quietly change what Arrow draws. The Highlighter likewise remembers its own colour separately from the stroke colour, so choosing cyan to highlight a paragraph won't repaint your next arrow.
 
-Controls that don't apply to the current tool or selection are **greyed out** rather than hidden — the pallet's layout stays put, so nothing jumps around as you switch tools. Blur has no stroke, so Width and Dash grey; the Eraser keeps only the swatches and Width; Cut Out has no style at all, so everything greys; a Number badge has no arrowhead, so the Head box relabels itself **Disc** and takes a pixel diameter instead.
+Controls that don't apply to the current tool or selection are **greyed out** rather than hidden — the pallet's layout stays put, so nothing jumps around as you switch tools. Blur has no stroke, so Width and Dash grey; the Eraser keeps only the swatches and Width; Cut Out has no style at all, so everything greys; a Number badge has no arrowhead, so the Head box relabels itself **Disc** and takes a pixel diameter instead, and the Ends row becomes **Tail**.
 
 ### The tools
 
@@ -633,7 +707,7 @@ Controls that don't apply to the current tool or selection are **greyed out** ra
 | Pen | `P` | Drag | Freehand |
 | Highlighter | `H` | Drag | Translucent band, its own remembered colour |
 | Text | `T` | Click | Opens a text box; `Ctrl+Enter` accepts |
-| Number | `N` | Click | Auto-incrementing badge, 1, 2, 3… per snip |
+| Number | `N` | Click | Auto-incrementing badge, 1, 2, 3… per snip, with a teardrop tail — see below |
 | Callout | `C` | Drag | Speech bubble with a draggable tail |
 | Blur | `B` | Drag | Redaction — see below |
 | Eraser | `W` | Drag / click | Paints the image back to the snip's background colour — `W` for wipe, since `E` is Ellipse. See below |
@@ -646,6 +720,26 @@ A click with no drag is discarded rather than leaving an invisible zero-size obj
 **Callout** puts a tail on the bubble pointing back at where the drag began. Drag the tip handle to aim it anywhere; the two handles at its base widen or narrow it. The bubble's border has a gap where the tail joins, because a tail crossing a border reads as a mistake.
 
 **Text and Number** are the two objects that stay upright when the snip is flipped or rotated. Press `F2` to re-edit a selected label, or `Ctrl`+click it — a text-bearing object opens its editor when you reach into it that way.
+
+### Number badges
+
+The Number tool makes SnagIt-style "step" markers: a disc with a number in it and, by default, a teardrop tail pointing out of it — so a badge can sit beside the thing it labels and point at it. Each click places the next number: 1, 2, 3…, counted per snip.
+
+![Numbered step badges being placed and their tails aimed](NumberStepsDemo.gif)
+
+With a badge selected, or the Number tool in hand, the pallet's **Ends** row becomes **Tail**:
+
+- The first box is the tail's **direction** in degrees, clockwise as on screen: 0 points right, 90 down, 180 left, 270 up.
+- The second is its **length**, in disc widths. `none` makes a plain disc.
+- The swap button between them turns the tail round through 180°.
+
+Or just drag the handle at the tail's tip. That aims it and sets its length freely, and holding `Shift` snaps the direction to 15° steps.
+
+The **Corner** box blunts the tip (0 is a sharp point), and the **Disc** box sets the disc's size, with `auto` sizing it from the digits. Font only ever sizes the numeral. Like every other style control, these work on a multi-selection, so a row of badges can be aimed in one go.
+
+When the snip is rotated or flipped, the tail turns with the picture — it still points at the same thing — while the number stays the right way up.
+
+New badges start from `NumberTail`, `NumberAngle` and `NumberCorner`, and **Save as default** writes the current tail back to them.
 
 ### Redaction: blur and pixelate
 
@@ -810,7 +904,7 @@ Two conveniences worth knowing:
 
 ### Save as default
 
-The pallet's **Save as default** button writes the current styling back to `Data\snipSettings.ini` — colour, fill colour, thickness, font size, the three checkboxes, arrowhead scale, highlighter colour, badge diameter, eraser width, the per-tool dash and cap choices, and — from the snip being annotated — the eraser's background colour. It's a button rather than an automatic write because you don't want every experimental colour click rewriting your config.
+The pallet's **Save as default** button writes the current styling back to `Data\snipSettings.ini` — colour, fill colour, thickness, font size, the three checkboxes, arrowhead scale, highlighter colour, badge diameter and tail, eraser width, the per-tool dash and cap choices, and — from the snip being annotated — the eraser's background colour. It's a button rather than an automatic write because you don't want every experimental colour click rewriting your config.
 
 One thing it saves is not in `[Markup]` at all: if a snip is being annotated, its **frame colour and width** are written to `[SnipWindow]`, where ScreenSnip and SettingsManager already look for them. The live values update too, so the next snip you capture wears the new frame without a restart. Snips already open keep the frame they have.
 
@@ -832,6 +926,18 @@ One thing it saves is not in `[Markup]` at all: if a snip is being annotated, it
 - **PNG saves with real transparency.** JPG and BMP can't carry an alpha channel, so a rotated snip's corners come out filled rather than transparent. If you've rotated something and want clean corners, save as PNG.
 
 Everything goes through the same rendering pipeline (`BuildSaveBitmap`), so saving, clipboard, Imgur upload, and every OCR path all operate on identical pixels.
+
+### Send to Sticky Note
+
+With `Resources\SnipStickyNote.ahk` installed, a snip's right-click menu has **Send to Sticky Note**, for kunkel321's Sticky Notes app. If a note is open in the Sticky Notes editor, the snip is added to the bottom of it; otherwise Sticky Notes makes a new note holding just the snip.
+
+![A snip sent into a sticky note](snipToNoteScreenshot.png)
+
+It works by way of the clipboard: the snip is copied, and a broadcast message tells Sticky Notes to pick it up. That keeps the two programs independent — ScreenSnip doesn't need to know where Sticky Notes is installed, and neither writes into the other's files. It also means a missed handoff is never a dead end. If Sticky Notes isn't running, the snip is still on the clipboard, and pasting it into a note by hand does exactly the same thing. The one cost is the usual one: like Copy to Clipboard, it replaces whatever was on the clipboard.
+
+A short tooltip confirms the send. If `ProcessName` doesn't match a running program, the tooltip instead says Sticky Notes may not be running and that the snip is on the clipboard. `ProcessName` is used for nothing else — the broadcast reaches Sticky Notes whatever it says — so set it to whatever your renamed copy of AutoHotkey64.exe is called if you'd like the shorter message. The `[StickyNote]` settings are in [section 20](#stickynote).
+
+Sticky Notes needs a version recent enough to listen for the message. An older one simply ignores it, and the snip is still on the clipboard.
 
 ---
 
@@ -997,7 +1103,17 @@ Grounding costs one extra local engine run of a second or two, offline. It's sil
 
 ### Ask AI About Snip…
 
-Type a question, get an answer in a resizable window with a **Copy Answer** button. The question comes first and the image is captured second, so cancelling the prompt costs nothing.
+Choosing it opens a question window. Type your question in the big box — `Enter` starts a new line, and `Ctrl+Enter` or **Ask** sends it. Nothing is captured or sent until then, so **Cancel** costs nothing.
+
+![The Ask AI question window, its drop-down listing saved presets and recent questions](Images/AskAiDialog.png)
+
+The drop-down above the box holds your **presets** and your **recent questions**. Picking one copies it into the box, where you can change it before sending, so a preset can be a template you fill in. **Save as Preset** keeps whatever is in the box; **Delete Selected** removes the preset or recent question chosen in the drop-down. A question is added to the recent list only once it has actually been answered, and not if it's already a preset. `AiHistoryMax` (15) caps the list, and `AiKeepHistory=0` stops recording questions altogether — the switch to reach for if your questions can contain private text. Presets keep working either way.
+
+Both lists are kept in `Data\SnipAiPrompts.ini`, not in the settings file: question text can be private, and the recent list changes constantly, which a settings file shouldn't. The file is plain text with a `[Saved]` and a `[Recent]` section, so presets can be added there by hand too.
+
+There's only ever one question window. Choosing Ask AI on a second snip while it's open brings the window forward and points it at the new snip.
+
+The answer opens in a resizable window with a **Copy Answer** button and a **Wrap text** checkbox, on by default; turn it off for answers containing code or a table, so long lines stay intact. Both windows stay on top of your snips.
 
 Useful for the things transcription can't do: *what does this error message mean*, *summarize this chart*, *what's wrong with this regex*, *what units is this axis in*. The preamble asks for concise, concrete answers and for exact quotation of any text it's reporting from the image, rather than paraphrase.
 
@@ -1195,6 +1311,7 @@ The **Felt** slider on the toolbar is a lightness dial for the table, not a colo
 |---|---|
 | Copy to Clipboard | |
 | Save Image As… | `Ctrl+S` |
+| Send to Sticky Note | *(if `SnipStickyNote.ahk` is present)* — see [section 12](#send-to-sticky-note) |
 | **Markup** → | Annotate… · Show/Hide Tool Pallet · Cut Out… · Pick Color… · Paste Image · Add Image From File… · Swap Line Ends · Line Styles… · Select All · Edit Text… · Duplicate · Bring to Front · Send to Back · Delete Selected · Undo · Redo · Clear All Markup *(if `SnipMarkup.ahk` is present)* |
 | **OCR** → | Copy Text (Windows) · Copy Text (PaddleOCR) · Copy Table (PaddleOCR) *(if `SnipOCR.ahk` is present)* — separator — Copy Text (AI) · Copy Table (AI) · Ask AI About Snip… *(if `SnipAI.ahk` is present)* |
 | **Imgur** → | Upload → [img] Tag · Imgur Uploader… *(if `SnipImgur.ahk` is present)* |
@@ -1209,6 +1326,7 @@ The **Felt** slider on the toolbar is a lightness dial for the table, not a colo
 | Shadow | Checkable toggle, per snip |
 | Close This Snip | `Esc` |
 | Close All Snips | |
+| Settings Dashboard… | Opens the Settings Dashboard *(only if it's in `Resources\`)* |
 | Settings… | Opens SettingsManager *(only if it's in `Resources\`)* |
 | Help | `F1` |
 
@@ -1220,21 +1338,37 @@ The Markup submenu's editing items — Select All, Duplicate, z-order, Delete �
 
 Menu items that have a hotkey display it right-aligned as a reminder. The directional submenus use a 1 px step; hold Shift with the equivalent hotkey for 10 px. Greyed-out lines like "Hold Shift → ±10 px" are hints, not clickable items.
 
-The menu acts on the snip you right-clicked, which is not necessarily the focused one — with two exceptions grouped at the bottom next to Help, because neither Settings… nor Help does anything to a snip at all.
+The menu acts on the snip you right-clicked, which is not necessarily the focused one. The exceptions are grouped at the bottom — the two settings items and Help — because none of them does anything to a snip at all.
 
 ### Tray menu
 
 ![The system tray menu, with the (admin) suffix showing an elevated instance](Images/SystrayMenu.png)
 
-| Item | Notes |
-|---|---|
-| **ScreenSnip** *(or* **ScreenSnip (admin)** *)* | Disabled title. Shows elevation state at a glance |
-| *(standard AHK items)* | Open, Help, Window Spy, Reload, Edit, Suspend, Pause, Exit |
-| Freeze Capture | Same as the trigger key. A discoverable way in, and a fallback when another script has won the race for the key |
-| Start with Windows | Checkable. Creates/removes a Startup folder shortcut |
-| Imgur Uploader… | *(only if `SnipImgur.ahk` is present)* |
-| Settings… | Opens SettingsManager *(only if it's in `Resources\`)* |
-| ScreenSnip Help | |
+AutoHotkey's standard tray items (Open, Window Spy, Pause and so on) aren't there. ScreenSnip has its own, and **you choose which ones are shown**: every item except the two ends of the menu can be hidden, on the Settings Dashboard's **Tray menu** page or in the `[TrayMenu]` section of the INI. Separators come and go with the items, so hiding some never leaves doubled or dangling lines. The menu is built when ScreenSnip starts, so a change shows after a restart.
+
+| Item | Shown by default | Notes |
+|---|---|---|
+| **ScreenSnip** *(or* **ScreenSnip (admin)** *)* | Always | The name and icon, in bold. Shows elevation state at a glance. Clicking it does nothing |
+| Freeze Capture | Yes | Same as the trigger key, which is shown beside it. A discoverable way in, and a fallback when another script has won the race for the key |
+| Hide All Snips | Yes | Same as `Shift+PrintScreen`. Ticked while the snips are hidden |
+| Close All Snips | Yes | Snips aren't saved anywhere, so this can't be undone |
+| Imgur Uploader… | Yes | Upload a file already on disk *(only if `SnipImgur.ahk` is present)* |
+| Open Save Folder | No | Opens `SaveDefaultFolder` in your file manager |
+| Settings Dashboard… | Yes | *(only if it's in `Resources\`)* |
+| Settings… | Yes | Opens SettingsManager *(only if it's in `Resources\`)* |
+| Start with Windows | Yes | Checkable. Creates/removes a Startup folder shortcut |
+| ScreenSnip Help | Yes | The hotkey cheat sheet — the same one `F1` shows |
+| User Manual | Yes | This file, from `Documentation\`, in whatever program opens `.md` files — Notepad if none does *(only if the file is there)* |
+| Online User Manual | Yes | This manual on the web, in a window of its own — see below |
+| Open ScreenSnip Folder | No | |
+| Edit Script | No | Opens `ScreenSnip.ahk` in your editor |
+| Suspend Hotkeys | No | Turns ScreenSnip's hotkeys off and on, for when they clash with another program. Ticked while suspended. The tray menu keeps working |
+| Restart ScreenSnip | Yes | Re-reads the settings. Closes any open snips |
+| Exit | Always | |
+
+The name at the top and **Exit** can't be hidden, so the menu can never be emptied into something you can't close.
+
+**Online User Manual** opens the web copy of this manual in a bare browser window — no tabs, address bar or bookmarks — using Chrome's app-window mode, or Edge's if Chrome isn't installed. With neither, it opens in your default browser the ordinary way. If ScreenSnip is running as admin, the browser is still started at normal level, which both browsers prefer.
 
 The `(admin)` suffix on the title is worth glancing at whenever a capture mysteriously doesn't work — see [section 19](#19-things-that-will-bite-you).
 
@@ -1432,6 +1566,18 @@ It's a display artifact only. **Saved PNGs and Imgur uploads are unaffected** �
 
 Deliberate. A rectangular border doesn't map onto a tilted snip, so it's suppressed at non-cardinal angles. Same rule applies to the drop shadow and to edge-drag resizing — and, since there's no frame to click, to selecting the frame in markup mode.
 
+### Imgur uploads fail with a certificate error
+
+An upload that fails with WinHttp error `0x80072F0D` ("the certificate authority is invalid or incorrect") has nothing to do with your Client ID — it fails during the secure connection, before the ID is ever sent, so a new one won't help.
+
+The usual cause is a network that inspects secure traffic: a workplace or school firewall that re-signs every HTTPS connection with its own certificate. If your PC doesn't trust that certificate yet, or the network blocks Imgur outright, every upload fails this way. To check, open https://api.imgur.com in your browser — a certificate warning naming a firewall product confirms it.
+
+Try another network, such as home or a phone hotspot, or ask whoever runs the network. Don't switch off certificate checking to get round it: that would undo the protection the network is there to provide.
+
+### You hid a settings item and want it back
+
+The tray menu's settings items can be hidden like the rest, but a snip's right-click menu always has both **Settings Dashboard…** and **Settings…**, and `Resources\SettingsDashboard.exe` can always be run directly. Its **Tray menu** page brings anything back.
+
 ### Two scripts can't share a hotkey
 
 Each AHK script installs its own keyboard hook. Whichever hook sits earlier in the chain and *suppresses* a key wins, and the other script never sees it. If your Freeze Capture trigger does nothing, something else probably owns it.
@@ -1452,7 +1598,7 @@ Only PNG carries an alpha channel. Rotate a snip and save it as JPG and the corn
 
 ### A setting you changed did nothing
 
-Settings are read once, at launch. Nothing re-reads the file, so a change needs a restart before it means anything. SettingsManager offers one after you save — take it. Restarting closes any snips you have open, so finish with them first.
+Settings are read once, at launch. Nothing re-reads the file, so a change needs a restart before it means anything. Both settings tools offer one after you save — take it. Restarting closes any snips you have open, so finish with them first.
 
 The exceptions are the two custom-style sections, `[MarkupCaps]` and `[MarkupDashes]`, which the Line Styles editor re-reads on demand.
 
@@ -1464,7 +1610,9 @@ SettingsManager writes the whole file when you save, so a hand edit made in a te
 
 Markup adds a second writer to keep in mind: the Line Styles editor and the pallet's **Save as default** button both write into the same INI. They write single keys rather than the whole file, so they're much less destructive than a full SettingsManager save — but a SettingsManager save that started before those writes will still stomp them. Finish one, then start the other.
 
-Relatedly, launching SettingsManager from the menu when it's already running just raises the existing window rather than starting a second copy. It's `#SingleInstance Force`, so a second launch would kill the first and take any unsaved edits with it.
+The Settings Dashboard is the gentle one: like **Save as default**, it writes only the keys you changed, and if the file changed while it was open, it warns you before writing.
+
+Relatedly, launching either settings tool from a menu when it's already running just raises the existing window rather than starting a second copy. Both are `#SingleInstance Force`, so a second launch would kill the first and take any unsaved edits with it.
 
 ### Puzzle sounds ignore your volume mixer
 
@@ -1480,7 +1628,7 @@ Unhandled errors are appended to `Data\ScreenSnip_error.log` with a timestamp. I
 
 A map of `Data\snipSettings.ini`, section by section, in file order. Values shown are as shipped.
 
-This is a reference, not a tutorial. The full explanation of any given setting lives in `Data\snipSettingsMetadata.json` and is shown in SettingsManager's help pane while you edit it — see [section 3](#3-settings).
+This is a reference, not a tutorial. The full explanation of any given setting lives in `Data\snipSettingsMetadata.json`, and is shown in SettingsManager's help pane while you edit it and behind each row's **(i)** button in the Settings Dashboard — see [section 3](#3-settings).
 
 Two things apply throughout: every key falls back to a coded default if it's missing, blank, or invalid, and nothing is re-read after launch (bar the two custom-style sections at the end).
 
@@ -1628,6 +1776,8 @@ The paid, online engine. Note that the API key itself is **not** here — it liv
 | `AiDashCellToEmpty` | `0` | Treat a lone dash in a cell as an empty cell |
 | `AiShowTokenUsage` | `0` | Report tokens spent in the completion tooltip |
 | `AiDebug` | `0` | Keep the temp PNG and dump request/response to `Data\` |
+| `AiKeepHistory` | `1` | Remember the questions you ask in the Ask AI window. `0` = never record them; presets still work |
+| `AiHistoryMax` | `15` | How many recent questions to keep |
 
 The prompts are not in the INI — they're long, multi-paragraph, and every clause in them is load-bearing. They stay in `Resources\SnipAI.ahk` where they can be read in full alongside the reasoning for each rule.
 
@@ -1716,6 +1866,10 @@ Defaults for new annotation objects, plus the module's own behaviour. Most of th
 | `HighlightColor` | *(not in the file; `FFF200`)* | The highlighter's own remembered colour, kept separate from `Color` |
 | `ArrowHeadScale` | `4.5` | Arrowhead length as a multiple of stroke width |
 | `NumberDia` | *(not in the file; `0`)* | Badge disc diameter in px. `0` = auto, sized from the digits |
+| `NumberTail` | `1.2` | A new badge's tail length, in disc widths. `0` = no tail, a plain disc |
+| `NumberAngle` | `0` | The tail's direction in degrees, clockwise: `0` right, `90` down, `180` left, `270` up |
+| `NumberCorner` | `0` | Bluntness of the tail's tip. `0` = a sharp point |
+| `NumberPad` | `0.28` | Space around the numeral on an auto-sized disc, as a fraction of the font size. Lower = tighter |
 | `Pixelate` | `1` | `1` = pixelate, `0` = blur |
 | `BlurAmount` | `10` | Block size for pixelate, or downscale factor for blur |
 | `EraserWidth` | `16` | Eraser brush diameter in image pixels. The pallet steps 4–64; any whole number here is honoured |
@@ -1756,6 +1910,59 @@ Sparse=1, 4
 
 The two entries in each section as shipped are examples, meant to be deleted once you have your own. A name that matches a built-in overrides it in place.
 
+### `[StickyNote]`
+
+Send to Sticky Note — see [section 12](#send-to-sticky-note).
+
+| Key | Shipped | Purpose |
+|---|---|---|
+| `Enabled` | `1` | `0` hides the menu item, with the module left in place |
+| `ProcessName` | `StickyNotes.exe` | Only decides which confirmation tooltip you get. Delivery doesn't depend on it |
+| `ShowTip` | `1` | Confirm each send with a tooltip |
+| `TipMs` | `1500` | How long it shows, in ms. The "may not be running" version stays twice as long |
+
+### `[Taskbar]`
+
+| Key | Shipped | Purpose |
+|---|---|---|
+| `TaskbarThumbIcon` | `1` | Each snip's taskbar button and Alt+Tab entry show a picture of the snip. `0` = ScreenSnip's icon |
+| `TaskbarThumbFill` | `0` | `0` = the whole snip, letterboxed into the square. `1` = its centre, cropped to fill |
+
+### `[TrayMenu]`
+
+Which items the tray menu shows — `1` shows an item, `0` hides it. The name at the top and Exit are always shown, and an item whose add-on is missing stays hidden whatever its key says. See [section 17](#tray-menu).
+
+| Key | Shipped | Item |
+|---|---|---|
+| `ShowFreezeCapture` | `1` | Freeze Capture |
+| `ShowHideAllSnips` | `1` | Hide All Snips |
+| `ShowCloseAllSnips` | `1` | Close All Snips |
+| `ShowImgurUploader` | `1` | Imgur Uploader… |
+| `ShowSaveFolder` | `0` | Open Save Folder |
+| `ShowSettingsDashboard` | `1` | Settings Dashboard… |
+| `ShowSettingsManager` | `1` | Settings… |
+| `ShowStartWithWindows` | `1` | Start with Windows |
+| `ShowHelp` | `1` | ScreenSnip Help |
+| `ShowManual` | `1` | User Manual |
+| `ShowOnlineManual` | `1` | Online User Manual |
+| `ShowScriptFolder` | `0` | Open ScreenSnip Folder |
+| `ShowEditScript` | `0` | Edit Script |
+| `ShowSuspend` | `0` | Suspend Hotkeys |
+| `ShowRestart` | `1` | Restart ScreenSnip |
+
+### `[SettingsTools]`
+
+Read by the two settings tools, never by ScreenSnip, so changing these needs no restart.
+
+| Key | Shipped | Purpose |
+|---|---|---|
+| `ColorThemeFile` | *(blank)* | A `colorThemeSettings.ini` for both tools' window colours. Full path, or relative to the ScreenSnip folder; `%VARIABLES%` are expanded. Blank = `Data\colorThemeSettings.ini` if there is one, else plain light colours |
+| `DashLayout` | `paged` | The Dashboard opens one page at a time (`paged`) or as one long `list` |
+| `DashColors` | `mine` | `mine` = the theme file above, or `light` / `dark` |
+| `DashShowIniNames` | `1` | Show each row's `[Section] Key` in the Dashboard |
+
+The last three are the Dashboard's left-hand options, saved as soon as you change them there.
+
 ---
 
 ## 21. Credits
@@ -1771,7 +1978,7 @@ The inheritance runs further back than that, because Snipper's own header says t
 
 The compact `GDIp` class in `ScreenSnip.ahk` came from Snipper and is still there unchanged. It does every screen grab, every bitmap operation and every render in the program, so it is not a vestige but a load-bearing wall.
 
-Everything built on top of that is new work: Freeze Capture and window detection, the frozen master snapshot with post-capture pan and resize, straighten, the drop shadow and 3D bevel, the settings system and SettingsManager integration, all three OCR paths, the AI module, Imgur uploads, the markup layer, and the puzzles. So: the house has been extended past recognition, and it is still standing on somebody else's foundation.
+Everything built on top of that is new work: Freeze Capture and window detection, the frozen master snapshot with post-capture pan and resize, straighten, the drop shadow and 3D bevel, taskbar thumbnails, the settings system, the Settings Dashboard and SettingsManager integration, all three OCR paths, the AI module, Imgur uploads, Send to Sticky Note, the markup layer, and the puzzles. So: the house has been extended past recognition, and it is still standing on somebody else's foundation.
 
 The post-capture adjust-region idea — the frozen master snapshot that lets you pan and resize after the fact — was suggested by AutoHotkey forum user **alnz123**.
 
@@ -1785,12 +1992,14 @@ The idea of sending a screen snip to an AI vision model comes from one of **Joe 
 
 **ToolTipOptions.ahk** is by AHK forum member **just me** — https://www.autohotkey.com/boards/viewtopic.php?t=113308 — and ships unmodified, so it can be swapped for a newer copy whenever he posts one.
 
+The **Settings Dashboard** is modelled on AutoCorrect2's, which grew out of **VitaKaninen**'s *SettingsManager-Mockup v2* — his design for a more approachable settings window, with settings grouped by task and their plain-word descriptions always in view. ScreenSnip's is rebuilt with its own pages, and doesn't need AutoCorrect2 to run.
+
 **SettingsManager** in `Resources\` began life as a tool in kunkel321's AutoCorrect2 suite, but the copy here is a separate build with its own metadata and no connection to that project. **Nothing in the ScreenSnip package is part of AutoCorrect2 or depends on it.** ScreenSnip is its own project.
 
-The window-highlighting behaviour in Freeze Capture is modelled on **SnagIt**'s.
+The window-highlighting behaviour in Freeze Capture is modelled on **SnagIt**'s, and so are the teardrop number badges, after its Step tool.
 
 The puzzle modules started as an offhand suggestion from Claude during a different conversation and got built because they were funnier than they should have been.
 
 Bug reports and feature suggestions are welcome on the [AutoHotkey forum thread](https://www.autohotkey.com/boards/viewtopic.php?f=83&t=140802) or the [GitHub repository](https://github.com/kunkel321/ScreenSnip).
 
-User Manual **version date**: Sep 5, 2026.
+User Manual **version date**: Dec 14, 2026.

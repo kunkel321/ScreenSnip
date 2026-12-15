@@ -13,7 +13,7 @@ SetWinDelay(0)
 ; https://www.autohotkey.com/boards/viewtopic.php?f=83&t=115622
 ;
 ; Adapted by kunkel321 / Claude
-; Version date: 12-2-2026
+; Version date: 12-14-2026 
 ; Drag to capture a screen region; the snip floats as a borderless
 ; always-on-top window.  Multiple snips can be open at once.
 ; Each snip also keeps a frozen "master" snapshot of a slightly larger
@@ -273,6 +273,28 @@ SaveDefaultExt    := SnipCfg('Saving', 'SaveDefaultExt', 'png')
 TaskbarThumbIcon := SnipCfg('Taskbar', 'TaskbarThumbIcon', true)
 TaskbarThumbFill := SnipCfg('Taskbar', 'TaskbarThumbFill', false)
 
+; ── Tray menu ─────────────────────────────────────────────────────────────────
+; Which items the tray icon's right-click menu shows (see BuildTrayMenu below).
+; The name-and-icon header at the top and Exit at the bottom are always there,
+; so the menu can never be emptied into something you can't close.  An item
+; whose add-on is missing (Imgur, the settings tools, the manual) stays hidden
+; whatever its setting says.
+TrayShowFreezeCapture     := SnipCfg('TrayMenu', 'ShowFreezeCapture', true)
+TrayShowHideAllSnips      := SnipCfg('TrayMenu', 'ShowHideAllSnips', true)
+TrayShowCloseAllSnips     := SnipCfg('TrayMenu', 'ShowCloseAllSnips', true)
+TrayShowImgurUploader     := SnipCfg('TrayMenu', 'ShowImgurUploader', true)
+TrayShowSaveFolder        := SnipCfg('TrayMenu', 'ShowSaveFolder', false)
+TrayShowSettingsDashboard := SnipCfg('TrayMenu', 'ShowSettingsDashboard', true)
+TrayShowSettingsManager   := SnipCfg('TrayMenu', 'ShowSettingsManager', true)
+TrayShowStartWithWindows  := SnipCfg('TrayMenu', 'ShowStartWithWindows', true)
+TrayShowHelp              := SnipCfg('TrayMenu', 'ShowHelp', true)
+TrayShowManual            := SnipCfg('TrayMenu', 'ShowManual', true)
+TrayShowOnlineManual      := SnipCfg('TrayMenu', 'ShowOnlineManual', true)
+TrayShowScriptFolder      := SnipCfg('TrayMenu', 'ShowScriptFolder', false)
+TrayShowEditScript        := SnipCfg('TrayMenu', 'ShowEditScript', false)
+TrayShowSuspend           := SnipCfg('TrayMenu', 'ShowSuspend', false)
+TrayShowRestart           := SnipCfg('TrayMenu', 'ShowRestart', true)
+
 ; ── Tooltips ──────────────────────────────────────────────────────────────────
 ; Handed to Resources\ToolTipOptions.ahk by InitToolTips() below, which
 ; subclasses the tooltip window CLASS — so these reach every ToolTip any module
@@ -403,13 +425,19 @@ HelpText := StrReplace(HelpText, '{FreezeTrig}'
 ; from the same SettingsDashboardPath() / SettingsManagerPath() tests the menus
 ; use.  The token sits alone at the start of its line, so with neither tool
 ; present it substitutes to nothing at all and leaves no gap behind.
+; The Tray lines also depend on the [TrayMenu] choices; the Menu lines don't,
+; because the snip's right-click menu always has both settings items.
 SettingsHelpLines := ''
-if SettingsDashboardPath() != ''
-    SettingsHelpLines .= "Tray > Settings Dashboard... Settings grouped by task, in plain words`n"
-                       .  "Menu > Settings Dashboard... The same, from a snip's right-click menu`n"
-if SettingsManagerPath() != ''
-    SettingsHelpLines .= "Tray > Settings...           Edit every setting, with help for each`n"
-                       .  "Menu > Settings...           The same, from a snip's right-click menu`n"
+if SettingsDashboardPath() != '' {
+    if TrayShowSettingsDashboard
+        SettingsHelpLines .= "Tray > Settings Dashboard... Settings grouped by task, in plain words`n"
+    SettingsHelpLines .= "Menu > Settings Dashboard... " (TrayShowSettingsDashboard ? "The same, from a snip's right-click menu" : "Settings grouped by task, in plain words") "`n"
+}
+if SettingsManagerPath() != '' {
+    if TrayShowSettingsManager
+        SettingsHelpLines .= "Tray > Settings...           Edit every setting, with help for each`n"
+    SettingsHelpLines .= "Menu > Settings...           " (TrayShowSettingsManager ? "The same, from a snip's right-click menu" : "Edit every setting, with help for each") "`n"
+}
 SettingsHelpBlock := "
 (
 
@@ -421,6 +449,9 @@ offer after you save.
 )"
 HelpText := StrReplace(HelpText, '{SettingsHelp}'
     , SettingsHelpLines = '' ? '' : StrReplace(SettingsHelpBlock, '{SettingsLines}', SettingsHelpLines))
+; And the Imgur tray line, when that item won't be on the tray menu.
+if !(TrayShowImgurUploader && IsSet(Imgur))
+    HelpText := RegExReplace(HelpText, 'm)^[ \t]*Tray > Imgur Uploader\.\.\..*\R?')
 
 ; ── DPI awareness (helps on scaled displays) ───────────────────────────────────
 Try DllCall("SetThreadDpiAwarenessContext", "ptr", -3, "ptr")
@@ -732,49 +763,211 @@ if !FileExist(SnipIconFile)
 TraySetIcon(SnipIconFile, SnipIconNum)
 
 appName := StrReplace(A_ScriptName, '.ahk')
-; Show elevation state in the (disabled) title item so it's obvious at a glance
-; whether this instance can snip elevated windows. A_IsAdmin is fixed at launch.
+; Show elevation state in the title item so it's obvious at a glance whether
+; this instance can snip elevated windows. A_IsAdmin is fixed at launch.
 ; Kept separate from appName, which the startup-shortcut logic still needs bare.
 trayTitle := appName (A_IsAdmin ? '  (admin)' : '')
+; Names of the two tray items whose check mark changes at run time ('' = not on
+; the menu).  They carry a tab + hotkey, so the exact string has to be kept.
+global TrayHideItem := '', TraySuspendItem := ''
+; The manual on the web, always the latest version.  Opened by
+; TrayOpenOnlineManual in a bare browser window of its own.
+; Served by GitHub Pages from the repo's main branch, so it updates on every push.
+SnipManualUrl := 'https://kunkel321.github.io/ScreenSnip/Documentation/ScreenSnip-Manual.html'
+
 trayMenu := A_TrayMenu
-trayMenu.Delete()
-trayMenu.Add(trayTitle, (*) => False)
-try trayMenu.SetIcon(trayTitle, SnipIconFile, SnipIconNum)   ; the same icon beside the name
-trayMenu.Disable(trayTitle)
-trayMenu.Add()
-trayMenu.AddStandard()
-trayMenu.Add()
-; A discoverable way in for anyone who never reads the config block, and a
-; fallback when another script has won the race for FreezeCaptureKey. Safe
-; despite the "can't freeze ScreenSnip's own menus" limitation: selecting a tray
-; item makes TrackPopupMenu return and the menu close BEFORE the callback runs,
-; so the script's thread is free by the time FreezeCapture() blocks on it.
-trayMenu.Add('Freeze Capture', (*) => FreezeCapture())
-trayMenu.Add('Start with Windows', TrayStartup)
-if FileExist(A_Startup '\' appName '.lnk')
-    trayMenu.Check('Start with Windows')
-; Imgur Uploader — the same dialog as the snip context menu's  Imgur ▸ Imgur
-; Uploader…, but reachable with no snip on screen, so a file already sitting on
-; disc (an animated GIF, an old screenshot) can go up without capturing
-; something first.  Same opt-out contract as the snip submenu below: no
-; SnipImgur.ahk means no `Imgur` class, means no tray item.
-if IsSet(Imgur) {
-    trayMenu.Add()
-    trayMenu.Add('Imgur Uploader…', TrayImgurUploader)
+BuildTrayMenu()
+
+; Builds the tray menu from the [TrayMenu] settings.  AutoHotkey's standard
+; items (Open, Window Spy, Reload, Edit, Suspend, Pause, Exit) are gone; the few
+; worth having are offered below as ScreenSnip items of their own.
+;
+; Items come in groups, and a separator is drawn only BETWEEN groups that have
+; something in them, so hiding items never leaves doubled or dangling lines.
+; Each entry: [ show?, name, callback ].  'show?' already folds in whether the
+; add-on behind the item exists — same opt-out contract as everywhere else in
+; this file: no SnipImgur.ahk, no Imgur item, whatever the INI says.
+;
+; The title is ENABLED and is the menu's Default item.  A disabled item is drawn
+; grayed out, which is why the name used to be hard to read; the Default item is
+; drawn bold instead, so it still reads as a heading.  Clicking it (or double-
+; clicking the tray icon, which runs the Default item) does nothing.
+BuildTrayMenu() {
+    global trayMenu, trayTitle, appName, SnipIconFile, SnipIconNum
+    global TrayHideItem, TraySuspendItem, FreezeCaptureKey, FreezeDoublePress
+    m := trayMenu
+    m.Delete()
+    m.Add(trayTitle, (*) => 0)
+    try m.SetIcon(trayTitle, SnipIconFile, SnipIconNum)   ; the same icon beside the name
+    m.Default := trayTitle
+
+    ; Hotkey reminders, right-aligned by the tab, as on the snip menu.
+    freezeName := 'Freeze Capture'
+    if (FreezeCaptureKey != '')
+        freezeName .= '`t' FreezeCaptureKey (FreezeDoublePress ? ' ×2' : '')
+    TrayHideItem    := TrayShowHideAllSnips ? 'Hide All Snips`tShift+PrtScn' : ''
+    TraySuspendItem := TrayShowSuspend ? 'Suspend Hotkeys' : ''
+
+    manual := A_ScriptDir '\Documentation\ScreenSnip-Manual.md'
+    groups := [
+        [   ; a discoverable way in for anyone who never reads the settings, and a
+            ; fallback when another script has won the race for FreezeCaptureKey.
+            ; Safe despite the "can't freeze ScreenSnip's own menus" limitation:
+            ; choosing a tray item closes the menu BEFORE the callback runs.
+            [TrayShowFreezeCapture, freezeName,          (*) => FreezeCapture()],
+            [TrayShowHideAllSnips,  TrayHideItem,        (*) => ToggleAllSnips()],
+            [TrayShowCloseAllSnips, 'Close All Snips',   (*) => CloseAllSnips()]
+        ], [
+            ; The Imgur Uploader reachable with no snip on screen, so a file already
+            ; on disc (an animated GIF, an old screenshot) can go up without
+            ; capturing something first.
+            [TrayShowImgurUploader && IsSet(Imgur), 'Imgur Uploader…', TrayImgurUploader],
+            [TrayShowSaveFolder,    'Open Save Folder',  TrayOpenSaveFolder]
+        ], [
+            [TrayShowSettingsDashboard && SettingsDashboardPath() != '', 'Settings Dashboard…', LaunchSettingsDashboard],
+            [TrayShowSettingsManager && SettingsManagerPath() != '',     'Settings…',           LaunchSettingsManager],
+            [TrayShowStartWithWindows, 'Start with Windows', TrayStartup]
+        ], [
+            [TrayShowHelp,                          'ScreenSnip Help', (*) => ShowHelp()],
+            [TrayShowManual && FileExist(manual),   'User Manual',     TrayOpenManual],
+            [TrayShowOnlineManual,                  'Online User Manual', TrayOpenOnlineManual]
+        ], [
+            [TrayShowScriptFolder, 'Open ScreenSnip Folder', (*) => Run('"' A_ScriptDir '"')],
+            [TrayShowEditScript,   'Edit Script',            (*) => Edit()],
+            [TrayShowSuspend,      TraySuspendItem,          TraySuspend],
+            [TrayShowRestart,      'Restart ScreenSnip',     (*) => Reload()]
+        ], [
+            [true,                 'Exit',                   (*) => ExitApp()]   ; never hideable
+        ]
+    ]
+    for grp in groups {
+        sepDone := false
+        for it in grp {
+            if !it[1]
+                continue
+            if !sepDone
+                m.Add(), sepDone := true    ; one separator above each non-empty group
+            m.Add(it[2], it[3])
+        }
+    }
+
+    if (TrayShowStartWithWindows && FileExist(A_Startup '\' appName '.lnk'))
+        m.Check('Start with Windows')
+    TraySyncChecks()
 }
-; Settings — same opt-out contract as the Imgur item above: no SettingsManager
-; in Resources\ means no item.  Given its own separator because it acts on the
-; whole app rather than on a snip.
-if SettingsDashboardPath() || SettingsManagerPath() {
-    trayMenu.Add()
-    if SettingsDashboardPath()
-        trayMenu.Add('Settings Dashboard…', LaunchSettingsDashboard)
-    if SettingsManagerPath()
-        trayMenu.Add('Settings…', LaunchSettingsManager)
+
+; Keeps the two run-time check marks in step: "Hide All Snips" is ticked while
+; the snips are hidden (by the tray item OR Shift+PrintScreen), "Suspend
+; Hotkeys" while the hotkeys are suspended.
+TraySyncChecks() {
+    global trayMenu, TrayHideItem, TraySuspendItem, SnipVisible
+    try {
+        if (TrayHideItem != '') {
+            if SnipVisible
+                trayMenu.Uncheck(TrayHideItem)
+            else
+                trayMenu.Check(TrayHideItem)
+        }
+        if (TraySuspendItem != '') {
+            if A_IsSuspended
+                trayMenu.Check(TraySuspendItem)
+            else
+                trayMenu.Uncheck(TraySuspendItem)
+        }
+    }
 }
-trayMenu.Add()
-trayMenu.Add('ScreenSnip Help', (*) => ShowHelp())
-trayMenu.Default := trayTitle
+
+; Suspend(-1) toggles.  Menu items keep working while suspended (only hotkeys
+; and hotstrings stop), so this same item turns them back on.
+TraySuspend(*) {
+    Suspend(-1)
+    TraySyncChecks()
+}
+
+; The folder Save Image As starts in (SaveDefaultFolder), opened in whatever
+; file manager Windows uses for folders.
+TrayOpenSaveFolder(*) {
+    global SaveDefaultFolder
+    if DirExist(SaveDefaultFolder)
+        Run('"' SaveDefaultFolder '"')
+    else
+        MsgBox('The save folder doesn`'t exist:`n' SaveDefaultFolder
+            . '`n`nIt is set by SaveDefaultFolder in Data\snipSettings.ini.', 'ScreenSnip', 4096)
+}
+
+; The online manual in an "app window": Chrome's or Edge's --app switch opens
+; the page in a window with no tabs, address bar or bookmarks, so it reads like a
+; help window rather than one more browser tab.  Chrome is preferred (it's the
+; usual default); Edge is the fallback because every Windows 10/11 PC has it.
+; With neither found, Run(url) gives the default browser the ordinary way.
+;
+; When ScreenSnip runs as admin, a browser started from it would run as admin
+; too, which Chrome and Edge both dislike (and Edge warns about).  So the
+; launch goes through Explorer's own process, which runs it at normal level —
+; see SnipShellRun.
+TrayOpenOnlineManual(*) {
+    global SnipManualUrl
+    exe := SnipAppBrowser()
+    if (exe = '') {
+        SnipShellRun(SnipManualUrl)
+        return
+    }
+    SnipShellRun(exe, '--app="' SnipManualUrl '" --window-size=1100,950')
+}
+
+; Full path of chrome.exe, else msedge.exe, else ''.  The App Paths keys are
+; where both installers register themselves, per-user or machine-wide.
+SnipAppBrowser() {
+    for name in ['chrome.exe', 'msedge.exe'] {
+        for root in ['HKCU', 'HKLM'] {
+            try {
+                p := RegRead(root '\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\' name)
+                p := Trim(p, '" ')
+                if FileExist(p)
+                    return p
+            }
+        }
+    }
+    p := EnvGet('ProgramFiles(x86)') '\Microsoft\Edge\Application\msedge.exe'
+    return FileExist(p) ? p : ''
+}
+
+; Run something at the DESKTOP's level rather than ScreenSnip's: from an admin
+; ScreenSnip, that means unelevated.  It asks Explorer's desktop window for its
+; Shell object and calls ShellExecute on that, so the new process is started by
+; Explorer.  (Lexikos's ShellRun technique.)  Not admin, or Explorer not
+; reachable (a replacement shell, say): a plain Run() instead.
+SnipShellRun(file, args := '') {
+    if A_IsAdmin {
+        try {
+            shellWindows := ComObject('Shell.Application').Windows
+            desktop := shellWindows.FindWindowSW(0, 0, 8, 0, 1)   ; SWC_DESKTOP, SWFO_NEEDDISPATCH
+            tlb := ComObjQuery(desktop
+                , '{4C96BE40-915C-11CF-99D3-00AA004AE837}'         ; SID_STopLevelBrowser
+                , '{000214E2-0000-0000-C000-000000000046}')        ; IID_IShellBrowser
+            ComCall(15, tlb, 'Ptr*', &sv := 0)                    ; IShellBrowser.QueryActiveShellView
+            NumPut('Int64', 0x20400, 'Int64', 0x46000000000000C0, iidDispatch := Buffer(16))
+            ComCall(15, sv, 'UInt', 0, 'Ptr', iidDispatch, 'Ptr*', &sfvd := 0)   ; IShellView.GetItemObject
+            ObjRelease(sv)
+            ComValue(9, sfvd).Application.ShellExecute(file, args)
+            return
+        }
+    }
+    try
+        Run(args = '' ? '"' file '"' : '"' file '" ' args)
+    catch
+        try Run(file)          ; last resort: let Windows pick (a URL opens the default browser)
+}
+
+; The Markdown manual, in whatever opens .md files.  With no program registered
+; for .md, Run throws — Notepad can always show it.
+TrayOpenManual(*) {
+    manual := A_ScriptDir '\Documentation\ScreenSnip-Manual.md'
+    try
+        Run('"' manual '"')
+    catch
+        try Run('notepad.exe "' manual '"')
+}
 
 TrayStartup(*) {
     global appName
@@ -1113,7 +1306,10 @@ OnMessage(DllCall('RegisterWindowMessage', 'Str', 'AHK_ScreenSnip_FreezeCapture'
         SnipArea(Area, GetKeyState('Shift'), &guiSnips)
 }
 
-+PrintScreen:: {  ; Shift + PrintScreen — toggle all snips ; hide
++PrintScreen::ToggleAllSnips()   ; Shift + PrintScreen — show / hide all snips
+
+; Also the tray menu's "Hide All Snips" item, whose check mark follows the state.
+ToggleAllSnips() {
     global SnipVisible, guiSnips
     SnipVisible := !SnipVisible
     for Hwnd, snip in guiSnips {
@@ -1133,6 +1329,7 @@ OnMessage(DllCall('RegisterWindowMessage', 'Str', 'AHK_ScreenSnip_FreezeCapture'
             }
         }
     }
+    TraySyncChecks()
 }
 
 ; ==============================================================================
