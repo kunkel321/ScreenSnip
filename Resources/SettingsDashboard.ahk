@@ -209,6 +209,20 @@ DefineSettings() {
     Add("file", "Saving.SaveDefaultFolder", "Start in this folder", "%USERPROFILE% works here.  After the first save, the folder you last used is remembered until ScreenSnip restarts.", "%USERPROFILE%\Pictures", {folder: 1, ess: 1})
     Add("seg", "Saving.SaveDefaultExt", "Default format", "PNG keeps the corners of rotated snips transparent.", "png", {opts: [["png", "PNG"], ["jpg", "JPG"], ["bmp", "BMP"]]})
 
+    ; ---------------------------------------------------------------- History
+    DefSec("history", "Snip history", "Remembers your snips, markup included, so you can reopen them later, even after a restart." ModNote("SnipHistory.ahk"))
+    DefGrp("Keeping snips")
+    Add("toggle", "History.HistoryEnabled", "Save every new snip", "In Data\History, as ordinary image files.  Off = only snips you tick on their own History menu.", 0, {ess: 1})
+    Add("number", "History.MaxSnips", "Keep at most", "The ones unused for longest go first.  Pinned snips are always kept.  0 = no limit.", 100, {min: 0, max: 10000, unit: "snips"})
+    Add("number", "History.MaxDays", "Delete snips not used for", "Pinned snips are always kept.  0 = never.", 30, {min: 0, max: 3650, unit: "days"})
+    DefGrp("Privacy", "An editable snip keeps the original pixels under any Blur or Eraser, and the extra margin around the selection.")
+    Add("ddl", "History.FlattenMode", "Save only the finished picture", "Nothing hidden is kept, but the markup can't be edited later.", "none", {opts: [["none", "Never: keep all pixels"], ["redacted", "If it has Blur or Eraser"], ["all", "Always"]]})
+    Add("toggle", "History.SaveWindowTitle", "Remember the title of the window captured", "Shown and searchable in the browser.  Off = just the program's name.", 1)
+    DefGrp("The history browser")
+    Add("slider", "History.ThumbWidth", "Thumbnail width", "", 180, {min: 80, max: 400, step: 10, unit: "px"})
+    Add("combo", "History.BrowseKey", "Hotkey to open it", "^ = Ctrl, + = Shift, ! = Alt, # = Win.  Blank = none.", "^PrintScreen", {opts: ["^PrintScreen", "^!h", "#!h"]})
+    Add("combo", "History.ReopenKey", "Hotkey to reopen the last closed snip", "Press it again for the one before.  Blank = none.", "^+PrintScreen", {opts: ["^+PrintScreen", "^!r", "#!r"]})
+
     ; ---------------------------------------------------------------- Markup
     DefSec("markup", "Markup", "Annotating a snip.  These are the starting values for new objects; the Pallet changes each object as you draw, and its 'Save as default' button writes many of these same settings." ModNote("SnipMarkup.ahk"))
     DefGrp("Starting style")
@@ -390,7 +404,10 @@ DefineSettings() {
     DefGrp("Snips")
     Add("toggle", "TrayMenu.ShowFreezeCapture", "Freeze Capture", "The same as the Freeze Capture key: handy when another program has taken that key.", 1, {ess: 1})
     Add("toggle", "TrayMenu.ShowHideAllSnips", "Hide All Snips", "Hides every snip without closing it; choose it again to bring them back.  Same as Shift+PrintScreen.", 1)
-    Add("toggle", "TrayMenu.ShowCloseAllSnips", "Close All Snips", "Snips aren't saved anywhere, so this can't be undone.", 1)
+    Add("toggle", "TrayMenu.ShowCloseAllSnips", "Close All Snips", "Can't be undone unless snip history is on.", 1)
+    DefGrp("History", "Hidden while history is off and empty." ModNote("SnipHistory.ahk"))
+    Add("toggle", "TrayMenu.ShowSnipHistory", "Snip History...", "The window of thumbnails.", 1)
+    Add("toggle", "TrayMenu.ShowReopenLast", "Reopen Last Closed Snip", "", 1)
     DefGrp("Files")
     Add("toggle", "TrayMenu.ShowImgurUploader", "Imgur Uploader...", "Upload an image file that is already on disc." ModNote("SnipImgur.ahk"), 1)
     Add("toggle", "TrayMenu.ShowSaveFolder", "Open Save Folder", "The folder Save Image As starts in (Adjusting and saving page).", 0)

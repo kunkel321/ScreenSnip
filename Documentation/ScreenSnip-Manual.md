@@ -6,7 +6,7 @@
 - **Repository:** https://github.com/kunkel321/ScreenSnip
 - **Forum thread:** https://www.autohotkey.com/boards/viewtopic.php?f=83&t=140802
 - **Online manual:** https://kunkel321.github.io/ScreenSnip/Documentation/ScreenSnip-Manual.html — this same manual, always the latest version. The tray menu's **Online User Manual** opens it.
-- **Grew out of:** *Snipper* by FanaticGuru — https://www.autohotkey.com/boards/viewtopic.php?f=83&t=115622 — which supplied the original framework and the GDI+ class ScreenSnip still ships unchanged. See [Credits](#21-credits) for the fuller lineage behind both.
+- **Grew out of:** *Snipper* by FanaticGuru — https://www.autohotkey.com/boards/viewtopic.php?f=83&t=115622 — which supplied the original framework and the GDI+ class ScreenSnip still ships unchanged. See [Credits](#22-credits) for the fuller lineage behind both.
 
 ---
 
@@ -24,15 +24,16 @@
 10. [Markup: annotating a snip](#10-markup-annotating-a-snip)
 11. [Line styles: arrowheads and dashes](#11-line-styles-arrowheads-and-dashes)
 12. [Exporting](#12-exporting)
-13. [Text extraction: the local engines](#13-text-extraction-the-local-engines)
-14. [Text extraction: the AI engine](#14-text-extraction-the-ai-engine)
-15. [Imgur uploads](#15-imgur-uploads)
-16. [Games: the puzzle modules](#16-games-the-puzzle-modules)
-17. [Menu reference](#17-menu-reference)
-18. [Keyboard and mouse reference](#18-keyboard-and-mouse-reference)
-19. [Things that will bite you](#19-things-that-will-bite-you)
-20. [Settings reference](#20-settings-reference)
-21. [Credits](#21-credits)
+13. [Snip history](#13-snip-history)
+14. [Text extraction: the local engines](#14-text-extraction-the-local-engines)
+15. [Text extraction: the AI engine](#15-text-extraction-the-ai-engine)
+16. [Imgur uploads](#16-imgur-uploads)
+17. [Games: the puzzle modules](#17-games-the-puzzle-modules)
+18. [Menu reference](#18-menu-reference)
+19. [Keyboard and mouse reference](#19-keyboard-and-mouse-reference)
+20. [Things that will bite you](#20-things-that-will-bite-you)
+21. [Settings reference](#21-settings-reference)
+22. [Credits](#22-credits)
 
 ---
 
@@ -44,7 +45,7 @@ ScreenSnip captures a region of your screen and leaves it floating on the deskto
 
 That "floating window" part is the whole point. Most capture tools hand you a file or a clipboard blob and get out of the way. ScreenSnip instead gives you a persistent visual reference you can park next to whatever you're working on — a phone number from an email while you fill in a form, a chart from one PDF while you write about it in another, a config value from a webpage that keeps scrolling away.
 
-Six things it does that the built-in Windows tools don't:
+Seven things it does that the built-in Windows tools don't:
 
 **It keeps a frozen snapshot around the edges of your capture.** When you drag a selection, ScreenSnip actually grabs a rectangle several hundred pixels larger than what you asked for and keeps it in memory. So if you clip the bottom of a sentence, you don't re-snip — you drag the snip's bottom edge down and the missing pixels are already there. Nothing on screen has to still be showing.
 
@@ -56,7 +57,9 @@ Six things it does that the built-in Windows tools don't:
 
 **Its annotations stay editable.** Arrows, boxes, numbered badges, text labels, highlighter, redaction blur, even the eraser — none of it is painted into the image. Every object stays selectable forever, so you can recolour an arrow you drew ten minutes ago, and the annotations follow the pixels they were drawn on when you pan, resize, rotate or flip the snip. The one tool that genuinely changes the image, Cut Out, is undoable too. See [section 10](#10-markup-annotating-a-snip).
 
-**It will cut your screenshot into a puzzle,** which is either the least necessary feature in the package or the best one, depending on the day. See [section 16](#16-games-the-puzzle-modules).
+**It can remember your snips.** Turn on snip history and a closed snip can be reopened days later, even after a restart, with its annotations still editable. See [section 13](#13-snip-history).
+
+**It will cut your screenshot into a puzzle,** which is either the least necessary feature in the package or the best one, depending on the day. See [section 17](#17-games-the-puzzle-modules).
 
 A short animated demo lives beside this manual as [`ScreenSnipDemo.gif`](ScreenSnipDemo.gif).
 
@@ -92,6 +95,7 @@ ScreenSnip\
 │   ├─ SnipPuzzle.ahk           slide and swap tile puzzles
 │   ├─ SnipJigsaw.ahk           jigsaw puzzle
 │   ├─ SnipStickyNote.ahk       Send to Sticky Note
+│   ├─ SnipHistory.ahk          snip history and its browser
 │   ├─ ToolTipOptions.ahk       just me's tooltip styling library
 │   ├─ SettingsDashboard.ahk    the settings window, grouped by task
 │   ├─ SettingsDashboard.exe    renamed copy of AutoHotkey64.exe
@@ -105,6 +109,7 @@ ScreenSnip\
 │   ├─ snipSettingsMetadata.json  labels, help text, types and ranges
 │   ├─ ApiKeys.ini              Imgur Client ID + OpenAI API key — KEEP PRIVATE
 │   ├─ SnipAiPrompts.ini        Ask AI presets and recent questions
+│   ├─ History\                 saved snips — KEEP PRIVATE; see section 13
 │   ├─ Backups\                 copies of the ini, made by the Dashboard before it saves
 │   ├─ ScreenSnip_error.log     written only if something throws
 │   └─ (OCR / AI debug dumps)   only when a Debug setting is on
@@ -121,7 +126,7 @@ ScreenSnip\
 
 There is one deliberate exception, and it's worth knowing about: the markup module's **Line Styles** editor and its **Save as default** button write back into `Data\snipSettings.ini`. That's still the Data folder, not Resources — but it means the INI is not purely something you edit from outside. See [section 11](#11-line-styles-arrowheads-and-dashes).
 
-**The one file that must stay private is `ApiKeys.ini`.** Neither value in it is a password, but the Imgur Client ID is rate-limited against your account and the OpenAI key spends your prepaid credit. If ScreenSnip lives in a git repository, that is the file to add to `.gitignore`.
+**Two things must stay private: `ApiKeys.ini`, and the `History\` folder if you use [snip history](#13-snip-history).** About `ApiKeys.ini`: Neither value in it is a password, but the Imgur Client ID is rate-limited against your account and the OpenAI key spends your prepaid credit. If ScreenSnip lives in a git repository, add both to `.gitignore`.
 
 `Data\` is created on first use. If the install folder is read-only, ScreenSnip falls back to writing beside the script rather than throwing an error on every OCR run.
 
@@ -144,6 +149,7 @@ Every add-on is optional and every one is included the same way, from the bottom
 #Include *i Resources\SnipJigsaw.ahk
 #Include *i Resources\SnipMarkup.ahk
 #Include *i Resources\SnipStickyNote.ahk
+#Include *i Resources\SnipHistory.ahk
 #Include *i Resources\ToolTipOptions.ahk
 ```
 
@@ -159,6 +165,7 @@ The `*i` flag means "include only if the file exists." Delete any module — or 
 | `SnipPuzzle.ahk` | `PuzzleCfg` | Games → Slide Puzzle · Swap Puzzle | Nothing. No setup at all |
 | `SnipJigsaw.ahk` | `JigCfg` | Games → Jigsaw Puzzle | Nothing. No setup at all |
 | `SnipStickyNote.ahk` | `StickyCfg` | Send to Sticky Note, on a snip's menu | kunkel321's Sticky Notes, running. See [section 12](#send-to-sticky-note) |
+| `SnipHistory.ahk` | `HistoryCfg` | Reopening old snips: the History submenu and the browser | Nothing. See [section 13](#13-snip-history) |
 | `ToolTipOptions.ahk` | `ToolTipOptions` | Readable tooltips — font, colors, padding | Nothing. No setup at all |
 
 The two settings tools, the Settings Dashboard and SettingsManager, are optional on the same terms but aren't `#Include`d — they're separate programs that ScreenSnip launches. Take one out of `Resources\` and its menu items are simply never added. See [section 3](#3-settings).
@@ -181,7 +188,7 @@ Two options, and which one you want depends on whether you need to capture eleva
 
 **Tray menu → Start with Windows** creates a shortcut in your Startup folder. Simple, works fine, and ScreenSnip will run at normal integrity.
 
-**Task Scheduler with "Run with highest privileges"** is what you need if you want to snip elevated applications. See [section 19](#19-things-that-will-bite-you) for why. A Startup-folder shortcut to an elevation-requesting program is silently skipped by Windows at logon, so the Startup folder is not a route to running elevated — Task Scheduler is.
+**Task Scheduler with "Run with highest privileges"** is what you need if you want to snip elevated applications. See [section 20](#20-things-that-will-bite-you) for why. A Startup-folder shortcut to an elevation-requesting program is silently skipped by Windows at logon, so the Startup folder is not a route to running elevated — Task Scheduler is.
 
 ---
 
@@ -227,7 +234,7 @@ The pages, in the list on the left:
 | Imgur | The upload confirmation, the link format, timeouts |
 | Puzzles and games | The Slide, Swap and Jigsaw puzzles |
 | Tooltips and Sticky Notes | How the status tooltips look, and Send to Sticky Note |
-| Tray menu | Which items the tray icon's menu shows — see [section 17](#tray-menu) |
+| Tray menu | Which items the tray icon's menu shows — see [section 18](#tray-menu) |
 | Settings windows | The Dashboard's own options, and the colour theme file both settings tools use |
 | More settings | The catch-all — see below. Only there when it has something in it |
 | Changed from default | Only the settings you've changed: a quick way to see how your setup differs from a fresh install |
@@ -252,7 +259,7 @@ Two extras for the curious. Command-line switches override the left-hand options
 
 ScreenSnip used to keep its settings in a long commented block at the top of the script, and each setting's explanation sat in a comment beside it. Those explanations have moved into `Data\snipSettingsMetadata.json`, which supplies SettingsManager's labels, help text, value types, and valid ranges.
 
-That is the entire point of the move: the guidance is now **in front of the person changing the setting**, in a help pane that updates as you select each item, instead of in a source file they may never open. If you want to know what something does, select it in SettingsManager and read the pane. This manual's [settings reference](#20-settings-reference) is a map of the file, not a replacement for that help text.
+That is the entire point of the move: the guidance is now **in front of the person changing the setting**, in a help pane that updates as you select each item, instead of in a source file they may never open. If you want to know what something does, select it in SettingsManager and read the pane. This manual's [settings reference](#21-settings-reference) is a map of the file, not a replacement for that help text.
 
 ### Three things to know about how it loads
 
@@ -583,7 +590,7 @@ Turns the **whole snip, frame and all**. The window itself becomes a rotated rec
 | `Shift+Alt+Left` / `Right` | Snap to the next 30° |
 | Menu → Rotate | 90° CW, 180°, 90° CCW |
 
-At angles other than 0/90/180/270 the border is suppressed and the corners are keyed out with magenta (`TransColor`, `0xFF00FF` — chosen because that exact value essentially never occurs in a real screenshot). See [section 19](#19-things-that-will-bite-you) for the known halo artifact.
+At angles other than 0/90/180/270 the border is suppressed and the corners are keyed out with magenta (`TransColor`, `0xFF00FF` — chosen because that exact value essentially never occurs in a real screenshot). See [section 20](#20-things-that-will-bite-you) for the known halo artifact.
 
 ### Straighten (deskew)
 
@@ -725,7 +732,7 @@ A click with no drag is discarded rather than leaving an invisible zero-size obj
 
 The Number tool makes SnagIt-style "step" markers: a disc with a number in it and, by default, a teardrop tail pointing out of it — so a badge can sit beside the thing it labels and point at it. Each click places the next number: 1, 2, 3…, counted per snip.
 
-![Numbered step badges being placed and their tails aimed](NumberStepsDemo.gif)
+![Numbered step badges placed next to buttons](Images\NumberedSteps.png)
 
 With a badge selected, or the Number tool in hand, the pallet's **Ends** row becomes **Tail**:
 
@@ -935,19 +942,68 @@ With `Resources\SnipStickyNote.ahk` installed, a snip's right-click menu has **S
 
 It works by way of the clipboard: the snip is copied, and a broadcast message tells Sticky Notes to pick it up. That keeps the two programs independent — ScreenSnip doesn't need to know where Sticky Notes is installed, and neither writes into the other's files. It also means a missed handoff is never a dead end. If Sticky Notes isn't running, the snip is still on the clipboard, and pasting it into a note by hand does exactly the same thing. The one cost is the usual one: like Copy to Clipboard, it replaces whatever was on the clipboard.
 
-A short tooltip confirms the send. If `ProcessName` doesn't match a running program, the tooltip instead says Sticky Notes may not be running and that the snip is on the clipboard. `ProcessName` is used for nothing else — the broadcast reaches Sticky Notes whatever it says — so set it to whatever your renamed copy of AutoHotkey64.exe is called if you'd like the shorter message. The `[StickyNote]` settings are in [section 20](#stickynote).
+A short tooltip confirms the send. If `ProcessName` doesn't match a running program, the tooltip instead says Sticky Notes may not be running and that the snip is on the clipboard. `ProcessName` is used for nothing else — the broadcast reaches Sticky Notes whatever it says — so set it to whatever your renamed copy of AutoHotkey64.exe is called if you'd like the shorter message. The `[StickyNote]` settings are in [section 21](#stickynote).
 
 Sticky Notes needs a version recent enough to listen for the message. An older one simply ignores it, and the snip is still on the clipboard.
 
 ---
 
-## 13. Text extraction: the local engines
+## 13. Snip history
+
+![The Snip History window, with thumbnails of earlier snips and one selected](Images/SnipHistoryBrowser.png)
+
+With `Resources\SnipHistory.ahk` installed and `HistoryEnabled` on, every snip is saved as you work on it. Close it, restart the PC, and you can bring it back **live**: arrows still move, labels still edit, and the crop still pans into its margin.
+
+Edits are saved a couple of seconds after you pause, and again when the snip closes, so a crash costs you a few seconds at most. **The undo stack isn't saved.** A reopened snip looks the way you left it but starts with nothing to undo, which makes a Cut Out permanent by then.
+
+### Reopening the last snip
+
+**Reopen Last Closed Snip** (`Ctrl+Shift+PrtScn`, the tray menu, or a snip's **History** submenu) is the quick way back from closing something too soon. Press it again for the snip before that, and so on back.
+
+### The Snip History window
+
+**Snip History…** (`Ctrl+PrtScn`, or either menu) opens a window of thumbnails, newest first. The thumbnails are small files of their own, so big snips don't slow it down.
+
+| Keys | Action |
+|---|---|
+| `Enter`, double-click | Reopen, or bring forward if it's already on screen |
+| `Del` | Delete the selected snips, without asking |
+| `Ctrl+Z` | Bring back the last batch deleted, until the window is closed |
+| `Ctrl+C` | Copy the finished picture without opening the snip |
+| `Ctrl+A`, `Shift`/`Ctrl`+click, drag a box | Select several |
+
+★ marks a pinned snip and ✎ one with markup. **Find** searches the program name, window title and date. Selecting one snip shows its size and window title in the status bar. Right-click for the same actions plus **Flatten…** and **Open Its Folder**.
+
+### Clearing out old snips
+
+After a delete the next snip is selected, so clearing out junk is just `Del`, `Del`, `Del`. **Clear All…** deletes everything that isn't pinned, after asking, and can't be undone.
+
+ScreenSnip also prunes by itself: past 100 snips, or after 30 days without being used. Both limits are settings, and 0 turns either one off. Pinned snips are exempt, and a snip on screen is never pruned.
+
+To keep one snip out of the history, untick **History → Keep This Snip in History** on its right-click menu. That also deletes what was already saved.
+
+### Privacy and flattening
+
+**Hidden isn't gone.** To stay editable, a saved snip holds the original pixels under any blur or erasure, plus the `CaptureAdjustMargin` of screen around your selection. If that matters, *flatten* it, so that only the finished picture is kept:
+
+- **One snip:** tick **History → Flatten in History** on its menu, or use **Flatten…** in the Snip History window.
+- **Automatically:** set `FlattenMode` to `redacted` (any snip with Blur or Eraser on it) or `all`.
+
+A flattened snip has no margin to pan into, and its markup can't be edited. If it was tilted, its corners are filled with the `TransColor`.
+
+Everything is stored as ordinary image files in `Data\History\`. **If ScreenSnip lives in a git repository, add that folder to `.gitignore`.** Deleting a snip is an ordinary file delete, not a secure erase.
+
+The settings are listed under [`[History]`](#history) in section 21.
+
+---
+
+## 14. Text extraction: the local engines
 
 The right-click menu's **OCR** submenu is assembled from whichever text-extraction modules are installed. With both present you get six items, split by a separator.
 
 ![The OCR submenu, showing the three local actions above the separator and the three AI actions below it](Images/SnipWithOcrSubMenuShowing.png)
 
-That separator is not decoration. **Below it, the image leaves your computer.** This section covers the three items above the line; [section 14](#14-text-extraction-the-ai-engine) covers the three below.
+That separator is not decoration. **Below it, the image leaves your computer.** This section covers the three items above the line; [section 15](#15-text-extraction-the-ai-engine) covers the three below.
 
 All six copy their result to the clipboard and report with a brief tooltip. Those tooltips carry real information — a row and column count, a warning about shaky cells — so it's worth making them legible; see [tooltip appearance](#3-settings).
 
@@ -976,7 +1032,7 @@ The short version: reach for Windows OCR by default, PaddleOCR when it struggles
 
 ### Setting up Windows OCR
 
-Download `OCR.ahk` from **https://github.com/Descolada/OCR** and drop it in `Resources\`, beside `SnipOCR.ahk`. It is included by that file with a plain `#Include OCR.ahk` — no path needed, and no `*i` flag, which means the file must be there. See [section 19](#19-things-that-will-bite-you) if you'd rather not have it.
+Download `OCR.ahk` from **https://github.com/Descolada/OCR** and drop it in `Resources\`, beside `SnipOCR.ahk`. It is included by that file with a plain `#Include OCR.ahk` — no path needed, and no `*i` flag, which means the file must be there. See [section 20](#20-things-that-will-bite-you) if you'd rather not have it.
 
 If the library is present but Windows OCR itself is unavailable, the menu item reports as much and everything else keeps working.
 
@@ -1052,7 +1108,7 @@ Files are stamped per run. They used to use fixed names, which meant each OCR cl
 
 ---
 
-## 14. Text extraction: the AI engine
+## 15. Text extraction: the AI engine
 
 `SnipAI.ahk` adds three more items to the OCR submenu, below the separator:
 
@@ -1131,7 +1187,7 @@ Useful for the things transcription can't do: *what does this error message mean
 
 ---
 
-## 15. Imgur uploads
+## 16. Imgur uploads
 
 Entirely optional. Delete `Resources\SnipImgur.ahk` and the feature vanishes cleanly — the `#Include` uses the `*i` flag and every menu is built behind an `IsSet(Imgur)` test.
 
@@ -1228,7 +1284,7 @@ Exactly what you see: the snip's current crop, flips, rotation, straighten and a
 
 ---
 
-## 16. Games: the puzzle modules
+## 17. Games: the puzzle modules
 
 Two independent modules put a **Games** submenu on any snip: `SnipPuzzle.ahk` supplies the grid puzzles (Slide and Swap) and `SnipJigsaw.ahk` supplies the jigsaw. Delete either and the other carries on; delete both and the Games item disappears.
 
@@ -1303,7 +1359,7 @@ The **Felt** slider on the toolbar is a lightness dial for the table, not a colo
 
 ---
 
-## 17. Menu reference
+## 18. Menu reference
 
 ### Right-click menu (on a snip)
 
@@ -1316,6 +1372,7 @@ The **Felt** slider on the toolbar is a lightness dial for the table, not a colo
 | **OCR** → | Copy Text (Windows) · Copy Text (PaddleOCR) · Copy Table (PaddleOCR) *(if `SnipOCR.ahk` is present)* — separator — Copy Text (AI) · Copy Table (AI) · Ask AI About Snip… *(if `SnipAI.ahk` is present)* |
 | **Imgur** → | Upload → [img] Tag · Imgur Uploader… *(if `SnipImgur.ahk` is present)* |
 | **Games** → | Slide Puzzle · Swap Puzzle *(if `SnipPuzzle.ahk` is present)* · Jigsaw Puzzle *(if `SnipJigsaw.ahk` is present)* |
+| **History** → | Keep This Snip in History · Flatten in History · Reopen Last Closed Snip · Snip History… *(if `SnipHistory.ahk` is present)* |
 | **Rotate** → | 90° CW · 180° · 90° CCW |
 | **Flip** → | Horizontal · Vertical |
 | **Straighten** → | CW · CCW · Reset Straighten |
@@ -1351,7 +1408,9 @@ AutoHotkey's standard tray items (Open, Window Spy, Pause and so on) aren't ther
 | **ScreenSnip** *(or* **ScreenSnip (admin)** *)* | Always | The name and icon, in bold. Shows elevation state at a glance. Clicking it does nothing |
 | Freeze Capture | Yes | Same as the trigger key, which is shown beside it. A discoverable way in, and a fallback when another script has won the race for the key |
 | Hide All Snips | Yes | Same as `Shift+PrintScreen`. Ticked while the snips are hidden |
-| Close All Snips | Yes | Snips aren't saved anywhere, so this can't be undone |
+| Close All Snips | Yes | Can't be undone unless [snip history](#13-snip-history) is on |
+| Snip History… | Yes | *(if `SnipHistory.ahk` is present, and history is on or has something in it)* |
+| Reopen Last Closed Snip | Yes | Same condition |
 | Imgur Uploader… | Yes | Upload a file already on disk *(only if `SnipImgur.ahk` is present)* |
 | Open Save Folder | No | Opens `SaveDefaultFolder` in your file manager |
 | Settings Dashboard… | Yes | *(only if it's in `Resources\`)* |
@@ -1370,11 +1429,11 @@ The name at the top and **Exit** can't be hidden, so the menu can never be empti
 
 **Online User Manual** opens the web copy of this manual in a bare browser window — no tabs, address bar or bookmarks — using Chrome's app-window mode, or Edge's if Chrome isn't installed. With neither, it opens in your default browser the ordinary way. If ScreenSnip is running as admin, the browser is still started at normal level, which both browsers prefer.
 
-The `(admin)` suffix on the title is worth glancing at whenever a capture mysteriously doesn't work — see [section 19](#19-things-that-will-bite-you).
+The `(admin)` suffix on the title is worth glancing at whenever a capture mysteriously doesn't work — see [section 20](#20-things-that-will-bite-you).
 
 ---
 
-## 18. Keyboard and mouse reference
+## 19. Keyboard and mouse reference
 
 Most snip hotkeys are context-sensitive: they only fire when a snip window is focused, so they don't interfere with anything else. The markup keys go one step further and require a markup session on the *active* snip, which is why a bare `R` can never escape onto anything else.
 
@@ -1385,6 +1444,8 @@ Most snip hotkeys are context-sensitive: they only fire when a snip window is fo
 | `Ctrl` + RButton drag | Capture a region |
 | `Ctrl+Shift` + RButton drag | Capture and copy to clipboard |
 | Double-tap `CapsLock` | Freeze the screen (configurable) |
+| `Ctrl+PrintScreen` | Snip history *(if on; configurable)* |
+| `Ctrl+Shift+PrintScreen` | Reopen the last closed snip *(if on; configurable)* |
 | `Shift+PrintScreen` | Show / hide all snips |
 
 ### During a Freeze Capture
@@ -1490,7 +1551,7 @@ Two notes on what *isn't* here. `Shift+Arrow` is the core's Flip and stays that 
 
 ---
 
-## 19. Things that will bite you
+## 20. Things that will bite you
 
 ### You can't snip an elevated window unless ScreenSnip is also elevated
 
@@ -1520,11 +1581,11 @@ Two ways out: delete `Resources\SnipOCR.ahk` too (you lose the PaddleOCR items a
 
 ### The AI silently tidies your text
 
-Covered in [section 14](#14-text-extraction-the-ai-engine), and repeated here because it's the kind of thing you discover at the worst moment. A vision model transcribes what it believes the text *says*. It will normalize odd spacing and can quietly fix a typo that was really there. For a license key, a hash, or anything where the exact characters matter, use Copy Text (Windows) or Copy Text (PaddleOCR).
+Covered in [section 15](#15-text-extraction-the-ai-engine), and repeated here because it's the kind of thing you discover at the worst moment. A vision model transcribes what it believes the text *says*. It will normalize odd spacing and can quietly fix a typo that was really there. For a license key, a hash, or anything where the exact characters matter, use Copy Text (Windows) or Copy Text (PaddleOCR).
 
 ### Redaction is permanent in the file, not in the snip
 
-A blur or pixelate rectangle is a *object*, not a destructive edit. Everything that leaves the snip — the clipboard, a saved PNG, an Imgur upload, every OCR path — is genuinely redacted, and the hidden characters are not recoverable from those. But in the live snip the original pixels are still in the frozen master until you close it, so undo or deleting the blur object brings them straight back. Fine for publishing a screenshot; not a reason to leave a redacted snip up during a screen share.
+A blur or pixelate rectangle is a *object*, not a destructive edit. Everything that leaves the snip — the clipboard, a saved PNG, an Imgur upload, every OCR path — is genuinely redacted, and the hidden characters are not recoverable from those. But in the live snip the original pixels are still in the frozen master until you close it, so undo or deleting the blur object brings them straight back. They are also in the saved copy if [snip history](#13-snip-history) is on, unless you have it flatten. Fine for publishing a screenshot; not a reason to leave a redacted snip up during a screen share.
 
 ### While annotating, an edge drag moves the snip instead of resizing it
 
@@ -1536,7 +1597,7 @@ Redaction and erasing are composited into the image before the annotations are d
 
 ### Erasing isn't redaction
 
-An eraser stroke is exported as solid colour, so what it covered is gone from anything you copy or save. But like blur, the original pixels are still in the live snip until you close it, and an anti-aliased brush edge blends into the picture rather than cutting cleanly. For hiding something sensitive, a filled rectangle or the Blur tool says more clearly that something was deliberately removed.
+An eraser stroke is exported as solid colour, so what it covered is gone from anything you copy or save. But like blur, the original pixels are still in the live snip until you close it (and in [snip history](#13-snip-history), if that's on and not flattening), and an anti-aliased brush edge blends into the picture rather than cutting cleanly. For hiding something sensitive, a filled rectangle or the Blur tool says more clearly that something was deliberately removed.
 
 ### Cut Out is gone from the margin too
 
@@ -1624,7 +1685,7 @@ Unhandled errors are appended to `Data\ScreenSnip_error.log` with a timestamp. I
 
 ---
 
-## 20. Settings reference
+## 21. Settings reference
 
 A map of `Data\snipSettings.ini`, section by section, in file order. Values shown are as shipped.
 
@@ -1723,6 +1784,19 @@ The two hint strings are separate on purpose: deleting `SnipWinDetect.ahk` has t
 
 Point `SaveDefaultFolder` at `SavedImages` if you want ScreenSnip's own folder as the starting place. A relative path resolves against the ScreenSnip folder, so `SavedImages` on its own is enough.
 
+### `[History]`
+
+| Key | Shipped | Purpose |
+|---|---|---|
+| `HistoryEnabled` | `1` | Save every new snip. With the key missing, history is off |
+| `MaxSnips` | `100` | Keep this many; the ones unused for longest go first. 0 = no limit |
+| `MaxDays` | `30` | Delete after this many days unused. 0 = never |
+| `FlattenMode` | `none` | `none`, `redacted` (if it has Blur or Eraser) or `all`: save only the finished picture |
+| `SaveWindowTitle` | `1` | Remember the title of the window captured, for Find |
+| `ThumbWidth` | `180` | Thumbnail width in the browser, 80–400 |
+| `BrowseKey` | `^PrintScreen` | Opens the browser. Blank = no hotkey |
+| `ReopenKey` | `^+PrintScreen` | Reopens the last closed snip. Blank = no hotkey |
+
 ### `[Tooltips]`
 
 Fed to `Resources\ToolTipOptions.ahk`. See [section 3](#3-settings) for what these reach and why no call site changes.
@@ -1785,7 +1859,7 @@ The prompts are not in the INI — they're long, multi-paragraph, and every clau
 
 | Key | Shipped | Purpose |
 |---|---|---|
-| `ImgurConfirmBeforeUpload` | `1` | Ask before the one-click upload. Read [section 15](#15-imgur-uploads) before turning this off |
+| `ImgurConfirmBeforeUpload` | `1` | Ask before the one-click upload. Read [section 16](#16-imgur-uploads) before turning this off |
 | `ImgurDefaultFormat` | `BBCode [img]` | Which "Copy as:" format the Uploader opens on |
 | `ImgurProgressDelayMs` | `500` | Delay before the progress window appears |
 | `ImgurResolveTimeout` | `8000` | DNS, ms |
@@ -1930,13 +2004,15 @@ Send to Sticky Note — see [section 12](#send-to-sticky-note).
 
 ### `[TrayMenu]`
 
-Which items the tray menu shows — `1` shows an item, `0` hides it. The name at the top and Exit are always shown, and an item whose add-on is missing stays hidden whatever its key says. See [section 17](#tray-menu).
+Which items the tray menu shows — `1` shows an item, `0` hides it. The name at the top and Exit are always shown, and an item whose add-on is missing stays hidden whatever its key says. See [section 18](#tray-menu).
 
 | Key | Shipped | Item |
 |---|---|---|
 | `ShowFreezeCapture` | `1` | Freeze Capture |
 | `ShowHideAllSnips` | `1` | Hide All Snips |
 | `ShowCloseAllSnips` | `1` | Close All Snips |
+| `ShowSnipHistory` | `1` | Snip History… |
+| `ShowReopenLast` | `1` | Reopen Last Closed Snip |
 | `ShowImgurUploader` | `1` | Imgur Uploader… |
 | `ShowSaveFolder` | `0` | Open Save Folder |
 | `ShowSettingsDashboard` | `1` | Settings Dashboard… |
@@ -1965,7 +2041,7 @@ The last three are the Dashboard's left-hand options, saved as soon as you chang
 
 ---
 
-## 21. Credits
+## 22. Credits
 
 **ScreenSnip** is by **kunkel321** with **Claude**, and it began life as **Snipper** by **FanaticGuru** — https://www.autohotkey.com/boards/viewtopic.php?f=83&t=115622
 
@@ -2002,4 +2078,4 @@ The puzzle modules started as an offhand suggestion from Claude during a differe
 
 Bug reports and feature suggestions are welcome on the [AutoHotkey forum thread](https://www.autohotkey.com/boards/viewtopic.php?f=83&t=140802) or the [GitHub repository](https://github.com/kunkel321/ScreenSnip).
 
-User Manual **version date**: Dec 14, 2026.
+User Manual **version date**: Dec 24, 2026.

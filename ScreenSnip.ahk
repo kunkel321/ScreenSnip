@@ -13,7 +13,7 @@ SetWinDelay(0)
 ; https://www.autohotkey.com/boards/viewtopic.php?f=83&t=115622
 ;
 ; Adapted by kunkel321 / Claude
-; Version date: 12-14-2026 
+; Version date: 12-24-2026 
 ; Drag to capture a screen region; the snip floats as a borderless
 ; always-on-top window.  Multiple snips can be open at once.
 ; Each snip also keeps a frozen "master" snapshot of a slightly larger
@@ -32,6 +32,8 @@ SetWinDelay(0)
 ;   SnipImgur.ahk     One-click upload to imgur.com.
 ;   SnipWinDetect.ahk Hover-highlight a whole window during Freeze Capture and
 ;                     grab it with one left-click (SnagIt-style).
+;   SnipHistory.ahk   Remembers snips, markup included, across restarts, with a
+;                     thumbnail browser for finding and reopening old ones.
 ;   ToolTipOptions.ahk  just me's tooltip styling library — makes the status
 ;                     tooltips the modules above raise bigger and easier to see.
 ; See each file's own header for setup.  Credentials and anything else written
@@ -83,7 +85,7 @@ HelpText := "ScreenSnip " (A_IsAdmin? "is":"is NOT") " currently running as admi
   Tray > Imgur Uploader...     Same dialog, for files already on disc
   Imgur needs a free imgur.com account — see SnipImgur.ahk.
 
-  MARKUP  (annotate the snip — see SnipMarkup.ahk)
+{HistoryHelp}  MARKUP  (annotate the snip — see SnipMarkup.ahk)
   M                            Start / leave markup mode
   F3                           Show / hide the tool pallet
   Esc                          Deselect, then tool, then leave
@@ -282,6 +284,8 @@ TaskbarThumbFill := SnipCfg('Taskbar', 'TaskbarThumbFill', false)
 TrayShowFreezeCapture     := SnipCfg('TrayMenu', 'ShowFreezeCapture', true)
 TrayShowHideAllSnips      := SnipCfg('TrayMenu', 'ShowHideAllSnips', true)
 TrayShowCloseAllSnips     := SnipCfg('TrayMenu', 'ShowCloseAllSnips', true)
+TrayShowSnipHistory       := SnipCfg('TrayMenu', 'ShowSnipHistory', true)
+TrayShowReopenLast        := SnipCfg('TrayMenu', 'ShowReopenLast', true)
 TrayShowImgurUploader     := SnipCfg('TrayMenu', 'ShowImgurUploader', true)
 TrayShowSaveFolder        := SnipCfg('TrayMenu', 'ShowSaveFolder', false)
 TrayShowSettingsDashboard := SnipCfg('TrayMenu', 'ShowSettingsDashboard', true)
@@ -452,6 +456,14 @@ HelpText := StrReplace(HelpText, '{SettingsHelp}'
 ; And the Imgur tray line, when that item won't be on the tray menu.
 if !(TrayShowImgurUploader && IsSet(Imgur))
     HelpText := RegExReplace(HelpText, 'm)^[ \t]*Tray > Imgur Uploader\.\.\..*\R?')
+
+; The HISTORY block, with whatever keys are set, only when SnipHistory.ahk is here.
+HistoryHelpText := ''
+if IsSet(HistoryCfg) {
+    histFn := 'HistHelpText'
+    HistoryHelpText := %histFn%()
+}
+HelpText := StrReplace(HelpText, '{HistoryHelp}', HistoryHelpText)
 
 ; ── DPI awareness (helps on scaled displays) ───────────────────────────────────
 Try DllCall("SetThreadDpiAwarenessContext", "ptr", -3, "ptr")
@@ -818,6 +830,11 @@ BuildTrayMenu() {
             [TrayShowHideAllSnips,  TrayHideItem,        (*) => ToggleAllSnips()],
             [TrayShowCloseAllSnips, 'Close All Snips',   (*) => CloseAllSnips()]
         ], [
+            ; Snip history — see Resources\SnipHistory.ahk.  Hidden when the module
+            ; is missing, or when history is off and there is nothing stored.
+            [TrayShowSnipHistory && TrayHistoryOn(), TrayHistoryLabel('Snip History…', 'BrowseKey'),          TraySnipHistory],
+            [TrayShowReopenLast  && TrayHistoryOn(), TrayHistoryLabel('Reopen Last Closed Snip', 'ReopenKey'), TrayReopenLast]
+        ], [
             ; The Imgur Uploader reachable with no snip on screen, so a file already
             ; on disc (an animated GIF, an old screenshot) can go up without
             ; capturing something first.
@@ -981,6 +998,29 @@ TrayStartup(*) {
         MsgBox(appName ' will now auto-start with Windows.', appName, 4096)
     }
     Reload()
+}
+
+; Tray side of the optional history module.  Dynamic calls for the same reason as
+; TrayImgurUploader below.
+TrayHistoryOn() {
+    if !IsSet(HistoryCfg)
+        return false
+    histFn := 'HistIsOn'
+    return %histFn%()
+}
+TrayHistoryLabel(label, keyProp) {
+    if !IsSet(HistoryCfg)
+        return label
+    histFn := 'HistMenuLabel'
+    return %histFn%(label, keyProp)
+}
+TraySnipHistory(*) {
+    histFn := 'SnipHistoryShow'
+    %histFn%()
+}
+TrayReopenLast(*) {
+    histFn := 'HistReopenLast'
+    %histFn%()
 }
 
 ; Tray callback for the Imgur Uploader.  Two things are going on here:
@@ -1156,6 +1196,12 @@ ResizeMenu.Add('Hold Shift → ±10 px', noop)
 ResizeMenu.Disable('Hold Shift → ±10 px')
 SnipMenu.Add('Resize Region', ResizeMenu)
 
+; History — see Resources\SnipHistory.ahk.  Same opt-out contract as the rest.
+if IsSet(HistoryCfg) {
+    histMenuBuilder := 'HistBuildMenu'
+    SnipMenu.Add('History', %histMenuBuilder%())
+}
+
 SnipMenu.Add('')
 SnipMenu.Add('Border',          SnipMenu_Handler)   ; checkable toggle
 SnipMenu.Add('Shadow',          SnipMenu_Handler)   ; checkable toggle
@@ -1195,6 +1241,12 @@ OnMessage(0x0232, WM_EXITSIZEMOVE_SNIP)  ; ...and ended (see WM_ENTERSIZEMOVE_SN
 OnMessage(0x0006, WM_ACTIVATE_TBICON)    ; refresh the taskbar thumbnail icon on deactivate
 ; hwnds of snips that are inside Windows' own move loop right now.
 global SnipMoveLoop := Map()
+
+; Snip history: its two global hotkeys and the startup tidy-up.
+if IsSet(HistoryCfg) {
+    histFn := 'HistInit'
+    %histFn%()
+}
 
 ; ── Freeze Capture triggers (see the FREEZE CAPTURE section further down) ─────
 ; Registered HERE, above the first hotkey definition, so they're unambiguously
@@ -1963,8 +2015,56 @@ SnipArea(Area, SetClipboard, &ObjMap, FrozenSrc := 0, FrozenX := 0, FrozenY := 0
     if SetClipboard
         GDIp.SetBitmapToClipboard(pBitmap)
 
-    ; Transparent color key for the corners — always the fixed TransColor.
-    snipTransColor := Integer(TransColor)
+    ; State model: SrcBitmap (frozen master) + Crop (which sub-rect shows) are
+    ; the source of truth for CONTENT; Angle/FlipH/FlipV are a display transform
+    ; layered on top. pBitmap always holds the current UPRIGHT crop (handy for
+    ; OCR and re-rendering). Everything routes through RenderSnip().
+    ; SkewPivotX/Y — the master-local point the Straighten tilt turns about (see
+    ; SkewPivotOf / StraightenSnip). Anchored at the CROP centre, not the master
+    ; centre: for a normal grab those coincide, but they diverge whenever the
+    ; margin gets clamped by a screen edge, and they diverge a lot after panning.
+    ; MasterRev counts the times the master's PIXELS have changed (Cut Out is the
+    ; only thing that does), so the history module knows when to save them again.
+    ; The two border properties start from the script-wide defaults but are
+    ; stored PER SNIP from here on (see SetSnipBorder), so one snip can wear a
+    ; fat red frame while its neighbour keeps the thin gold one. Normalised to a
+    ; plain 0xRRGGBB integer at birth so every later consumer — BackColor,
+    ; DrawSnipBevel, the markup pallet — gets the same type.
+    ; TransColor — the colour key for the corners, always the fixed setting.
+    global ShowSnipShadow
+    snip := { Area: Area, Alpha: 255, pBitmap: pBitmap
+            , Angle: 0, FlipH: false, FlipV: false, Skew: 0
+            , HasBorder: ShowSnipBorder, TransColor: Integer(TransColor)
+            , BorderColor: ColorToHex(BorderColor), BorderW: Max(1, Integer(BorderThickness))
+            , SrcBitmap: SrcBitmap, SrcX: masterX, SrcY: masterY
+            , MasterW: masterW, MasterH: masterH, MasterRev: 0, Crop: crop
+            , SkewPivotX: crop.X + crop.W / 2
+            , SkewPivotY: crop.Y + crop.H / 2
+            , HasShadow: ShowSnipShadow }
+    hwnd := SnipOpenWindow(snip, Area.X, Area.Y, &ObjMap)
+
+    if IsSet(HistoryCfg) {              ; start remembering it — SnipHistory.ahk
+        histFn := 'HistOnCreated'
+        %histFn%(snip, Area)
+    }
+    return hwnd
+}
+
+; Give a snip record its window, put it on screen and register it in ObjMap.
+; Shared by SnipArea (a new capture) and SnipHistory.ahk (a reopened one), so the
+; two can't drift apart.  picX/picY is where the IMAGE's top-left goes, in screen
+; pixels; the frame, if any, is added outside that.  The record must already hold
+; everything except GuiObj and ShadowGui.  Returns the window's hwnd.
+SnipOpenWindow(snip, picX, picY, &ObjMap) {
+    global Bevel3D, Bevel3DMaxThickness
+
+    ; A new capture is always "plain" and is shown straight away.  A reopened snip
+    ; may be rotated, flipped, translucent or annotated; the window then opens
+    ; fully transparent, RenderSnip draws the finished picture into it, and only
+    ; then is it revealed, so the bare crop never flashes up first.  (Not hidden:
+    ; RenderSnip's WM_SETREDRAW would mark a hidden window visible by itself.)
+    plain := (snip.Angle = 0 && snip.Skew = 0 && !snip.FlipH && !snip.FlipV
+           && snip.Alpha = 255 && !snip.HasProp('Markup'))
 
     ; +0x02000000 = WS_CLIPCHILDREN. Excludes the Picture child's rectangle from
     ; everything the PARENT paints, so the window's background — which for a
@@ -1975,25 +2075,17 @@ SnipArea(Area, SetClipboard, &ObjMap, FrozenSrc := 0, FrozenX := 0, FrozenY := 0
     ; live resizes. The parent legitimately owns only the frame; this says so.
     g := Gui('-Caption +AlwaysOnTop +OwnDialogs +0x02000000 +E0x80000', SnipWinTitle)
 
-    ; The two border properties start from the script-wide defaults but are
-    ; stored PER SNIP from here on (see SetSnipBorder), so one snip can wear a
-    ; fat red frame while its neighbour keeps the thin gold one. Normalised to a
-    ; plain 0xRRGGBB integer at birth so every later consumer — BackColor,
-    ; DrawSnipBevel, the markup pallet — gets the same type.
-    snipBorderColor := ColorToHex(BorderColor)
-    snipBorderW     := Max(1, Integer(BorderThickness))
-
-    if ShowSnipBorder {
-        g.MarginX := snipBorderW, g.MarginY := snipBorderW
-        g.BackColor := Format('0x{:06X}', snipBorderColor)
+    if snip.HasBorder {
+        g.MarginX := snip.BorderW, g.MarginY := snip.BorderW
+        g.BackColor := Format('0x{:06X}', snip.BorderColor)
     } else {
         g.MarginX := 0, g.MarginY := 0
-        g.BackColor := Format('0x{:06X}', snipTransColor)
+        g.BackColor := Format('0x{:06X}', snip.TransColor)
     }
-    SetLayeredWinAttribs(g.Hwnd, snipTransColor, 255)
+    SetLayeredWinAttribs(g.Hwnd, snip.TransColor, plain ? 255 : 0)
 
-    hBitmap := GDIp.CreateHBITMAPFromBitmap(pBitmap)
-    picOffset := ShowSnipBorder ? snipBorderW : 0
+    hBitmap := GDIp.CreateHBITMAPFromBitmap(snip.pBitmap)
+    picOffset := snip.HasBorder ? snip.BorderW : 0
     g.Pic := g.Add('Picture', 'x' picOffset ' y' picOffset, 'HBITMAP:' hBitmap)
 
     ; Right-click context menu via the GUI's own ContextMenu event. This fires
@@ -2003,40 +2095,27 @@ SnipArea(Area, SetClipboard, &ObjMap, FrozenSrc := 0, FrozenX := 0, FrozenY := 0
     ; global ~RButton hotkey was). The event covers the Picture child too.
     g.OnEvent('ContextMenu', ShowSnipMenu)
 
-    g.Show('NA x' Area.X - picOffset ' y' Area.Y - picOffset)
-    global Bevel3D, Bevel3DMaxThickness
-    if (ShowSnipBorder && Bevel3D && snipBorderW <= Bevel3DMaxThickness)
-        DrawSnipBevel(g, snipBorderColor, snipBorderW, BevelStrengthFor(g.Hwnd), BevelDarknessFor(g.Hwnd))
+    g.Show('NA x' picX - picOffset ' y' picY - picOffset)
+    if (plain && snip.HasBorder && Bevel3D && snip.BorderW <= Bevel3DMaxThickness)
+        DrawSnipBevel(g, snip.BorderColor, snip.BorderW, BevelStrengthFor(g.Hwnd), BevelDarknessFor(g.Hwnd))
+
+    snip.GuiObj    := g
+    snip.ShadowGui := ""
+    ObjMap[g.Hwnd] := snip
+
+    if !plain {
+        RenderSnip(snip, 'topleft')
+        SetLayeredWinAttribs(g.Hwnd, snip.TransColor, snip.Alpha)
+    }
 
     ; Drop shadow — an independent click-through window glued just behind this
     ; snip (see CreateSnipShadow / UpdateSnipShadow / WM_WINDOWPOSCHANGED_SHADOW).
-    ; Created empty here; the first paint happens below once the snip object
-    ; exists (UpdateSnipShadow needs its Angle/Skew/geometry).
-    global ShowSnipShadow
-    shadowGui := ShowSnipShadow ? CreateSnipShadow() : ""
+    if snip.HasShadow {
+        snip.ShadowGui := CreateSnipShadow()
+        UpdateSnipShadow(snip)          ; first paint + place behind the snip
+    }
 
-    ; State model: SrcBitmap (frozen master) + Crop (which sub-rect shows) are
-    ; the source of truth for CONTENT; Angle/FlipH/FlipV are a display transform
-    ; layered on top. pBitmap always holds the current UPRIGHT crop (handy for
-    ; OCR and re-rendering). Everything routes through RenderSnip().
-    ; SkewPivotX/Y — the master-local point the Straighten tilt turns about (see
-    ; SkewPivotOf / StraightenSnip). Anchored at the CROP centre, not the master
-    ; centre: for a normal grab those coincide, but they diverge whenever the
-    ; margin gets clamped by a screen edge, and they diverge a lot after panning.
-    ObjMap[g.Hwnd] := { GuiObj: g, Area: Area, Alpha: 255, pBitmap: pBitmap
-                      , Angle: 0, FlipH: false, FlipV: false, Skew: 0
-                      , HasBorder: ShowSnipBorder, TransColor: snipTransColor
-                      , BorderColor: snipBorderColor, BorderW: snipBorderW
-                      , SrcBitmap: SrcBitmap, SrcX: masterX, SrcY: masterY
-                      , MasterW: masterW, MasterH: masterH, Crop: crop
-                      , SkewPivotX: crop.X + crop.W / 2
-                      , SkewPivotY: crop.Y + crop.H / 2
-                      , HasShadow: ShowSnipShadow, ShadowGui: shadowGui }
-
-    if shadowGui                        ; first paint + place behind the snip
-        UpdateSnipShadow(ObjMap[g.Hwnd])
-
-    SnipThumbIconDirty(ObjMap[g.Hwnd], 1)   ; taskbar picture, once the snip exists
+    SnipThumbIconDirty(snip, 1)         ; taskbar picture, once the snip exists
 
     ; Do NOT DisposeImage here — pBitmap and SrcBitmap are kept for the snip's life.
     return g.Hwnd
@@ -2065,16 +2144,7 @@ CloseSnip(Hwnd?) {
     if guiSnips.Has(Hwnd) {
         snip := guiSnips[Hwnd]
         guiSnips.Delete(Hwnd)   ; remove first so in-flight handlers/timers bail out
-        if IsSet(MarkupCfg) {   ; end any markup session and free its image pool
-            markupCloseFn := 'MarkupOnSnipClosed'
-            %markupCloseFn%(snip, Hwnd)
-        }
-        DestroySnipShadow(snip)
-        GDIp.DisposeImage(snip.pBitmap)
-        if (snip.HasProp('SrcBitmap') && snip.SrcBitmap)
-            GDIp.DisposeImage(snip.SrcBitmap)
-        snip.GuiObj.Destroy()
-        SnipThumbIconFree(snip)
+        SnipDestroy(snip, Hwnd)
     }
 }
 
@@ -2083,14 +2153,27 @@ CloseAllSnips() {
     global guiSnips
     snipsToClose := guiSnips
     guiSnips := Map()   ; clear first so in-flight handlers/timers bail out
-    for Hwnd, snip in snipsToClose {
-        DestroySnipShadow(snip)
-        GDIp.DisposeImage(snip.pBitmap)
-        if (snip.HasProp('SrcBitmap') && snip.SrcBitmap)
-            GDIp.DisposeImage(snip.SrcBitmap)
-        snip.GuiObj.Destroy()
-        SnipThumbIconFree(snip)
+    for Hwnd, snip in snipsToClose
+        SnipDestroy(snip, Hwnd)
+}
+
+; Free everything a snip owns.  The one teardown for both functions above; the
+; caller has already taken the snip out of guiSnips.
+SnipDestroy(snip, Hwnd) {
+    if IsSet(HistoryCfg) {      ; last save — needs the bitmaps and markup alive
+        histFn := 'HistOnClosing'
+        try %histFn%(snip, Hwnd)
     }
+    if IsSet(MarkupCfg) {       ; end any markup session and free its image pool
+        markupCloseFn := 'MarkupOnSnipClosed'
+        %markupCloseFn%(snip, Hwnd)
+    }
+    DestroySnipShadow(snip)
+    GDIp.DisposeImage(snip.pBitmap)
+    if (snip.HasProp('SrcBitmap') && snip.SrcBitmap)
+        GDIp.DisposeImage(snip.SrcBitmap)
+    snip.GuiObj.Destroy()
+    SnipThumbIconFree(snip)
 }
 
 ; Copy the image from a snip to the clipboard (no border).
@@ -2950,6 +3033,7 @@ SnipCutBand(snip, axis, pos, size) {
 
     GDIp.DisposeImage(src)
     snip.SrcBitmap := newM
+    snip.MasterRev := (snip.HasProp('MasterRev') ? snip.MasterRev : 0) + 1
     if (axis = 'X')
         snip.MasterW := W - size
     else
@@ -3015,6 +3099,7 @@ SnipUncutBand(snip, rec) {
     exact := SnipCropSame(c, rec.CropAfter)
     GDIp.DisposeImage(src)
     snip.SrcBitmap := newM
+    snip.MasterRev := (snip.HasProp('MasterRev') ? snip.MasterRev : 0) + 1
     if (axis = 'X')
         snip.MasterW := W + size
     else
@@ -4585,6 +4670,11 @@ ShowSnipMenuFor(Hwnd) {
     guiSnips[Hwnd].HasShadow
         ? SnipMenu.Check('Shadow')
         : SnipMenu.UnCheck('Shadow')
+    ; And the two on the History submenu
+    if IsSet(HistoryCfg) {
+        histFn := 'HistSyncMenu'
+        %histFn%(guiSnips[Hwnd])
+    }
     WinActivate('ahk_id ' Hwnd)
 
     ; Show the menu under the SAME DPI context as the window that owns it.
@@ -5328,6 +5418,14 @@ Class GDIp {
 ; settings live in the [StickyNote] section of Data\snipSettings.ini and fall
 ; back to coded defaults when absent.
 #Include *i Resources\SnipStickyNote.ahk
+
+; Snip history — provides HistoryCfg plus HistInit, HistOnCreated, HistOnClosing,
+; HistBuildMenu, HistSyncMenu and SnipHistoryShow, all called from the places in
+; this file guarded by IsSet(HistoryCfg).  Saves each snip (frozen master, crop,
+; rotation, markup objects) under Data\History\ so it can be reopened later, still
+; editable, and prunes old ones.  No dependencies; settings live in the [History]
+; section of Data\snipSettings.ini.  With no such section, history is OFF.
+#Include *i Resources\SnipHistory.ahk
 
 ; Tooltip styling — bigger, colored, padded tooltips.  Unlike the four above,
 ; this one isn't a ScreenSnip module at all: it's an unmodified copy of

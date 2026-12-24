@@ -415,6 +415,77 @@
     "default": "png",
     "restart": "..\\ScreenSnip.exe"
   },
+  "History.HistoryEnabled": {
+    "label": "HistoryEnabled",
+    "help": "Save every new snip so it can be reopened later, even after a restart, with its markup still editable. Needs Resources\\SnipHistory.ahk.\n\nThe files go in Data\\History and are ordinary, unencrypted images. An editable entry holds the ORIGINAL pixels under any Blur or Eraser, plus the CaptureAdjustMargin of screen around your selection. See FlattenMode if that matters for what you capture.\n\nWhen off, nothing is saved unless you tick History > Keep This Snip in History on a snip's own menu.",
+    "type": "boolean",
+    "options": [
+      "0=Disabled",
+      "1=Enabled"
+    ],
+    "default": "0",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "History.MaxSnips": {
+    "label": "MaxSnips",
+    "help": "How many snips to keep. When there are more, the ones unused for longest are deleted. 0 = no limit.\n\nPinned snips don't count and are never removed. Snips on screen are never removed either.",
+    "type": "integer",
+    "min": 0,
+    "max": 10000,
+    "default": "100",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "History.MaxDays": {
+    "label": "MaxDays",
+    "help": "Delete a snip from the history after this many days without being used. Capturing, reopening and closing all count as use. 0 = never.\n\nPinned snips are exempt.",
+    "type": "integer",
+    "min": 0,
+    "max": 3650,
+    "default": "30",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "History.FlattenMode": {
+    "label": "FlattenMode",
+    "help": "Whether history keeps an editable snip or only the finished picture.\n\nnone - keep all the pixels; every snip stays editable.\nredacted - flatten only snips that have a Blur or an Eraser stroke, so what you hid isn't stored.\nall - flatten every snip.\n\nA flattened snip has no margin to pan into and its markup can't be edited. Any one snip can also be flattened from its History menu.\n\nWith 'redacted', the unhidden pixels may already have been saved in the few seconds before you drew the Blur. That file is then deleted, but this is an ordinary delete, not a secure erase.",
+    "type": "list",
+    "validation": "none|redacted|all",
+    "default": "none",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "History.SaveWindowTitle": {
+    "label": "SaveWindowTitle",
+    "help": "Save the title of the window you captured from, so the history browser can show it and Find can search it. Titles can hold document names. When off, only the program's name is saved.",
+    "type": "boolean",
+    "options": [
+      "0=Disabled",
+      "1=Enabled"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "History.ThumbWidth": {
+    "label": "ThumbWidth",
+    "help": "Width of the thumbnails in the history browser, in pixels before display scaling. The height follows at 4:3.",
+    "type": "integer",
+    "min": 80,
+    "max": 400,
+    "default": "180",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "History.BrowseKey": {
+    "label": "BrowseKey",
+    "help": "Global hotkey that opens the Snip History window, in AutoHotkey notation: ^ is Ctrl, + is Shift, ! is Alt, # is Win. Blank = no hotkey.\n\nThe default, ^PrintScreen, is also used by Greenshot.",
+    "type": "text",
+    "default": "^PrintScreen",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "History.ReopenKey": {
+    "label": "ReopenKey",
+    "help": "Global hotkey that reopens the last snip you closed. Press it again for the one before that. Same notation as BrowseKey. Blank = no hotkey.",
+    "type": "text",
+    "default": "^+PrintScreen",
+    "restart": "..\\ScreenSnip.exe"
+  },
   "Tooltips.EnhanceToolTips": {
     "label": "EnhanceToolTips",
     "help": "Master switch for the enhanced tooltip styling provided by Resources\\ToolTipOptions.ahk (by AHK forum member 'just me').\n\nSeveral add-ons report status with a plain ToolTip: the OCR 'Reading...' and result messages, the AI module's progress, the Imgur toast, and the window info that follows the cursor during a Freeze Capture. Windows' default tooltip is a small pale-yellow box in an 8pt system font - easy to miss on a busy screen and hard to read at a glance.\n\nToolTipOptions subclasses the tooltip window CLASS, so every setting in this section applies to every ToolTip the script raises, from any module, with no change to a single ToolTip call anywhere.\n\nSwitch this off to keep plain system tooltips without deleting the file - handy for an A/B look, or if a theming tool already styles tooltips. Deleting Resources\\ToolTipOptions.ahk has the same effect, since it is included with the *i flag.",
@@ -1660,6 +1731,193 @@
       "0=Disabled",
       "1=Enabled"
     ]
+  },
+  "TrayMenu.ShowFreezeCapture": {
+    "label": "ShowFreezeCapture",
+    "help": "Show 'Freeze Capture' on the tray menu: freezes the whole screen so you can select from the frozen picture. The same as the FreezeCaptureKey, and handy when another program has taken that key.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowHideAllSnips": {
+    "label": "ShowHideAllSnips",
+    "help": "Show 'Hide All Snips' on the tray menu. Hides every open snip (and its shadow) without closing it; choose it again to bring them back. The same as Shift+PrintScreen, and the check mark beside it shows when the snips are hidden either way.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowCloseAllSnips": {
+    "label": "ShowCloseAllSnips",
+    "help": "Show 'Close All Snips' on the tray menu. Closes every open snip at once. Unless snip history is on, they are not saved anywhere and this can't be undone.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowSnipHistory": {
+    "label": "ShowSnipHistory",
+    "help": "Show 'Snip History...' on the tray menu: the window of thumbnails for finding and reopening old snips.\n\nOnly shown when Resources\\SnipHistory.ahk is installed, and history is on or has something in it.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowReopenLast": {
+    "label": "ShowReopenLast",
+    "help": "Show 'Reopen Last Closed Snip' on the tray menu.\n\nOnly shown when Resources\\SnipHistory.ahk is installed, and history is on or has something in it.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowImgurUploader": {
+    "label": "ShowImgurUploader",
+    "help": "Show 'Imgur Uploader...' on the tray menu: the Imgur dialog with no snip, for uploading an image file already on disc.\n\nOnly shown when Resources\\SnipImgur.ahk is installed.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowSaveFolder": {
+    "label": "ShowSaveFolder",
+    "help": "Show 'Open Save Folder' on the tray menu. Opens SaveDefaultFolder (the folder Save Image As starts in) in your file manager.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "0",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowSettingsDashboard": {
+    "label": "ShowSettingsDashboard",
+    "help": "Show 'Settings Dashboard...' on the tray menu.\n\nOnly shown when Resources\\SettingsDashboard is installed. A snip's right-click menu has the item too, and SettingsDashboard.exe can always be run directly, so hiding this doesn't lock you out.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowSettingsManager": {
+    "label": "ShowSettingsManager",
+    "help": "Show 'Settings...' (the Settings Manager) on the tray menu.\n\nOnly shown when Resources\\SettingsManager is installed. A snip's right-click menu has the item too.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowStartWithWindows": {
+    "label": "ShowStartWithWindows",
+    "help": "Show 'Start with Windows' on the tray menu. Choosing it adds or removes a ScreenSnip shortcut in your Startup folder; a check mark shows that it is on.\n\nHiding the item doesn't remove a shortcut that is already there.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowHelp": {
+    "label": "ShowHelp",
+    "help": "Show 'ScreenSnip Help' (the hotkey cheat sheet) on the tray menu. F1 on a snip and the snip's right-click menu show it too.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowManual": {
+    "label": "ShowManual",
+    "help": "Show 'User Manual' on the tray menu. Opens Documentation\\ScreenSnip-Manual.md in whatever program opens .md files (Notepad if none).\n\nOnly shown when the manual is there.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowOnlineManual": {
+    "label": "ShowOnlineManual",
+    "help": "Show 'Online User Manual' on the tray menu. Opens the manual on GitHub in your web browser: rendered with its pictures, and always the latest version.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowScriptFolder": {
+    "label": "ShowScriptFolder",
+    "help": "Show 'Open ScreenSnip Folder' on the tray menu. Opens the folder ScreenSnip runs from in your file manager.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "0",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowEditScript": {
+    "label": "ShowEditScript",
+    "help": "Show 'Edit Script' on the tray menu. Opens ScreenSnip.ahk in your editor. Mostly for people changing the code.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "0",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowSuspend": {
+    "label": "ShowSuspend",
+    "help": "Show 'Suspend Hotkeys' on the tray menu. Turns ScreenSnip's hotkeys off (and back on), for when they clash with another program. A check mark shows while they are suspended. The tray menu keeps working while suspended.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "0",
+    "restart": "..\\ScreenSnip.exe"
+  },
+  "TrayMenu.ShowRestart": {
+    "label": "ShowRestart",
+    "help": "Show 'Restart ScreenSnip' on the tray menu. Restarts ScreenSnip, which re-reads snipSettings.ini. NOTE: a restart closes all open snips.\n\nThe name at the top of the tray menu and Exit at the bottom are always shown.",
+    "type": "boolean",
+    "options": [
+      "0=Hide",
+      "1=Show"
+    ],
+    "default": "1",
+    "restart": "..\\ScreenSnip.exe"
   },
   "SettingsTools.ColorThemeFile": {
     "label": "ColorThemeFile",
